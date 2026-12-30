@@ -1,0 +1,8 @@
+test_2500_spots_survive_long_run_and_cleanup_without_total_limit (test_spot_scale.ScaleTests.test_2500_spots_survive_long_run_and_cleanup_without_total_limit) ... ok
+test_status_index_updates_and_bounded_tombstones (test_spot_scale.ScaleTests.test_status_index_updates_and_bounded_tombstones) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 23.889s
+
+OK
+2500-marker scale run: 100 virtual minutes, no duplicate adds or natural expiries, indexed renewal, paced shrink/disable, foreign marker intact.

@@ -1,0 +1,18 @@
+Band UI checks passed: native state, selected slice, busy/lock/TX guards, errors, stale replies, and no polling commands.
+UI passed: nine named filter buttons; no status polling blink or missed click; explicit ON then OFF; stale status cannot undo a click; errors preserve controls; DVK12 and Esc regression checks.
+Filter UI passed: six preset handling, native/custom widths, selected slice, mode guard, busy/error and stale-reply handling.
+Meter UI passed: five values, RX S-meter and folded-panel polling, TX/RX, stale data, reconnect races, errors, no overlapping requests, no button updates, digital bar scales.
+Mode UI passed: selected slice, native mode, no duplicate placeholder, QSO refresh, TX guard, errors and stale replies.
+Regional selection passed: Maidenhead centres; Europe/US/Australia; dateline; manual reference; distance limit; old/future/low-confidence/missing data.
+Propagation UI passed: live indices/forecast, colors, MUF, stale/missing data, independent failures, safe labels, retry and quit.
+PASS common spot selection: 15/30/45/60 minutes, default 30; newest call/band/mode including frequency changes; distinct band/mode retained; case, ties, invalid timestamps.
+Spot sync UI passed: serialized requests, latest intent, stale replies, explicit off, error recovery, view changes, startup and retained-host cleanup.
+Band UI checks passed: native state, selected slice, busy/lock/TX guards, errors, stale replies, and no polling commands.
+UI passed: nine named filter buttons; no status polling blink or missed click; explicit ON then OFF; stale status cannot undo a click; errors preserve controls; DVK12 and Esc regression checks.
+Filter UI passed: six preset handling, native/custom widths, selected slice, mode guard, busy/error and stale-reply handling.
+Meter UI passed: five values, RX S-meter and folded-panel polling, TX/RX, stale data, reconnect races, errors, no overlapping requests, no button updates, digital bar scales.
+Mode UI passed: selected slice, native mode, no duplicate placeholder, QSO refresh, TX guard, errors and stale replies.
+Regional selection passed: Maidenhead centres; Europe/US/Australia; dateline; manual reference; distance limit; old/future/low-confidence/missing data.
+Propagation UI passed: live indices/forecast, colors, MUF, stale/missing data, independent failures, safe labels, retry and quit.
+PASS common spot selection: 15/30/45/60 minutes, default 30; newest call/band/mode including frequency changes; distinct band/mode retained; case, ties, invalid timestamps.
+Spot sync UI passed: serialized requests, latest intent, stale replies, explicit off, error recovery, view changes, startup and retained-host cleanup.

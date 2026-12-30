@@ -1,0 +1,9 @@
+............................................................................................Spot sync on 127.0.0.1: FlexRadio rejected the command (code 5000002C).
+..Spot sync on 127.0.0.1: Unconfirmed radio spot index; additions paused for safety.
+..Spot sync on 127.0.0.1: FlexRadio connection is closed.
+.............
+----------------------------------------------------------------------
+Ran 109 tests in 75.879s
+
+OK
+2500-marker scale run: 100 virtual minutes, no duplicate adds or natural expiries, indexed renewal, paced shrink/disable, foreign marker intact.

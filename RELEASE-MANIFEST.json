@@ -1,0 +1,14 @@
+{
+  "version": "2.1",
+  "build": 81,
+  "packages": {
+    "SM6YEC-RadioDesk-Mac-v2.1.zip": {
+      "size_bytes": 675709,
+      "sha256": "c1da5afe08c1003764bcd10a0b087e260ec13d49d345af807baab2f6199f8707"
+    },
+    "SM6YEC-RadioDesk-Windows-v2.1.zip": {
+      "size_bytes": 341209,
+      "sha256": "90ff0ed0557d7ce33a4d3b98dbe4cbc753eb2560a25a18d1f0683fdd46af90a2"
+    }
+  }
+}

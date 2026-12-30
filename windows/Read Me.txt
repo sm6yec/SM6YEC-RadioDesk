@@ -1,0 +1,300 @@
+SM6YEC RadioDesk 2.1 for Windows
+Your companion for DX and park hunting
+Build 81 | SM6YEC ON AIR | https://www.sm6yec.se
+
+RadioDesk is a personal amateur-radio workspace for POTA, WWFF, SOTA and DX
+spots, maps, HF conditions and logging. FlexRadio integration is optional.
+The interface and panel layout match the finalized macOS version 2.1.
+Windows logging uses Log4OM 2 instead of MacLoggerDX.
+
+INSTALLATION AND UPGRADING
+1. Quit any running RadioDesk or Spotter using its Quit button. Closing the
+   browser tab alone does not stop the server.
+2. Extract the ENTIRE ZIP to a folder on your PC. Keep Resources beside
+   SM6YEC RadioDesk 2.1.exe. Do not launch directly inside the ZIP.
+3. Install 64-bit Python 3.9 or newer if needed, from
+   https://www.python.org/downloads/windows/
+   Select Add python.exe to PATH when the installer offers that option.
+4. Double-click SM6YEC RadioDesk 2.1.exe. It opens your default web browser
+   at http://127.0.0.1:8768 . Use Quit SM6YEC RadioDesk when finished.
+
+For 64-bit Windows PCs. No uninstall is required for the previous portable
+version. Extract this release to its own folder; do not mix Resources from
+old and new versions. Keep any older copy closed. Existing browser settings
+from Windows 2.0 on port 8768 and saved QRZ credentials are retained when using
+the same browser/profile. Reset current layout if you prefer the new defaults.
+This ZIP does not include Python. No additional Python packages are required.
+
+WINDOWS FIREWALL: FIRST CONNECTION AND METERS
+RadioDesk uses installed Python to communicate with the radio. Windows may
+show the firewall permission under Python rather than SM6YEC RadioDesk.
+If prompted on your trusted home/station network, allow Private networks.
+
+Radio control and meters use different network traffic. Connect, band changes
+and tuning can work while all meters remain empty because incoming UDP meter
+data is blocked. In that case the app displays "No fresh UDP meter data".
+
+If Python is already listed:
+1. Open Windows Security > Firewall & network protection > Allow an app
+   through firewall.
+2. Select Change settings. Find the Python entry for the interpreter used
+   by RadioDesk and enable Private. Administrator approval may be required.
+3. Click OK, quit RadioDesk using its Quit button, reopen it and reconnect.
+
+If Python is NOT listed:
+1. Press Win+R, type cmd and press Enter.
+2. Run this command to show the Python executable path:
+   py -3 -c "import sys; print(sys.executable)"
+   If py is not recognized and Python was installed on PATH, try:
+   python -c "import sys; print(sys.executable)"
+3. Return to Allow an app through firewall > Change settings > Allow
+   another app > Browse. Select python.exe at the path shown in step 2.
+4. Click Add, enable Private and click OK. Quit RadioDesk, reopen and
+   reconnect to the radio.
+
+The network profile must match the rule. Use Private for your own trusted
+home/station network. Keep the firewall enabled; Public network access and
+router port forwarding are not needed for this local-network setup.
+If Python is upgraded or installed at a different path, the firewall entry
+may need updating. RadioDesk does not change firewall settings automatically.
+
+Microsoft's instructions:
+https://support.microsoft.com/en-us/windows/security/firewall/risks-of-allowing-apps-through-windows-firewall
+
+QUICK START: WITHOUT FLEXRADIO
+Select Station controls: Off in the toolbar (or under Layout). This opens a
+separate layout with a larger map beside the spot list. Select Activations or
+DX, then choose your program, bands, continent and modes. Clicking a frequency
+shows the station information and frequency; tune your own radio manually.
+
+Radio controls, DVK, filter controls and automatic radio reading are hidden or
+paused in this mode. It sends no tuning or panadapter-spots command when you
+select a spot. Log QSO is optional: show it with Layout > Log QSO panel if you
+want manual logging to Log4OM. RadioDesk is not an audio receiver.
+
+QUICK START: WITH FLEXRADIO
+Select Station controls: On. This shows the FlexRadio workspace; it does not
+connect to or power on the radio. Start SmartSDR or your Maestro, enter the
+radio's local IP address in the FlexRadio panel, click Connect and select the
+receiver slice you want to control. The PC and radio must be on the same
+local network. SmartLink/remote-network connection is not provided here.
+
+Click a spot frequency to tune the selected slice. Enable Show spots in
+SmartSDR and Maestro if you want spots on the panadapter. Band buttons, mode
+and filter-width selectors operate the selected receiver slice. Native radio
+state is reflected in the controls. DVK1-DVK12 play recordings already stored
+in the radio and can transmit; Esc stops playback. Radio filters and digital
+meters are available from their panels.
+
+Station controls is a layout/mode choice, not a connection-status indicator,
+radio power switch or transmit-stop button. Switching Off retains the existing
+connection state for switching back; it does not stop ongoing transmission.
+
+SPOT AGE, DUPLICATES AND RADIO SPOTS
+Choose Spot age: 15, 30, 45 or 60 minutes (default 30). This setting applies
+to the spot list, map and SmartSDR/Maestro, and is saved in this browser.
+It remains available with Station controls Off. Age uses the original report
+time; old reports disappear automatically.
+
+Duplicate reports are rejected automatically. The newest report replaces an
+older one for the same callsign, band and mode, including a changed frequency.
+Reports on other bands or in other modes remain available.
+
+Enable Show spots in SmartSDR and Maestro to send the current filtered
+selection to your connected radio. Switching Activations/DX or changing
+filters updates that selection. There is no maximum-number selector.
+
+Above the list, the small status beside the spot count reads Sending spots...
+while transfer/cleanup is in progress, then Spots synced. It is hidden when
+spot transfer or Station controls is off. Radio errors appear in the same place.
+For large lists, allow time for the radio to catch up: transfer and removal
+happen gradually in the background while normal radio controls remain usable.
+
+RadioDesk removes its own obsolete spots and removes its own selection when
+spot transfer is turned off. Spots identified as belonging to other programs
+are left alone. No global clear is used. Unchanged spots are not resent on
+each refresh. The radio can merge identical callsign/frequency markers even
+when separate source reports use different mode labels.
+
+Use the Quit button to end the app and request cleanup. If the browser stops
+sending its heartbeat, cleanup starts after approximately 30 seconds. On a
+crash or network loss, remaining markers expire using their fallback lifetime;
+a larger selection may need a longer fallback lifetime. Internet sources and
+the radio still impose their own limits, so the count visible in SmartSDR or
+Maestro may differ from the app during transfer or because of radio merging.
+
+PHONE AND DX SPOT FETCHING
+The DX mode filter now offers Phone instead of a separate SSB selection.
+Phone includes SSB, USB, LSB, AM, FM, digital voice and generic PHONE reports.
+The Mode column retains the specific mode when supplied by the source.
+
+Selected modes/families, bands and known continents are sent to Spothole
+before its 500-record response limit is applied. The generic Unknown continent
+selection is checked locally. Phone uses Spothole's PHONE family filter.
+Selecting a specific digital mode requests that mode directly.
+
+With All modes selected, CW, Phone and Data are fetched independently and
+merged without duplicate spot IDs. Heavy CW/skimmer traffic therefore cannot
+consume the Phone allocation. Each upstream query is cached and normally
+refreshed every three minutes. Changing filters can fetch a new cached view;
+a slower old response cannot replace the newer selection.
+
+The source cache retains at most one hour of DX reports; the visible list
+follows your selected Spot age (15-60 minutes). Each request is limited to 500
+records per selected mode/family, so this does not guarantee every report
+during the selected period, especially during contests. Stations may already have
+stopped operating. Counts may differ from DXWatch, your logger's cluster or
+another service because sources, classifications, history windows and filters
+differ. Reports exclusively marked POTA/WWFF/SOTA are kept in Activations
+rather than duplicated into the general DX view.
+
+ACTIVATIONS AND MAP
+Activations follows POTA, WWFF and SOTA. Filter by program, band, mode and
+continent. Map locations may be approximate or unavailable. A marker shows
+station/frequency/reference details; the spot list remains the full list of
+reports even when coordinates are missing.
+
+LAYOUT AND PANEL CONTROL
+Activations and DX each remember a separate arrangement with Station controls
+On and Off: four saved layouts. Turning controls back On restores your previous
+FlexRadio layout. RadioDesk retains existing browser layout preferences,
+locator/station choices and QRZ saved login from earlier versions.
+
+Layout > Arrange panels enables dotted drag handles and resize handles. Drag
+panels where you want them; their geometry is saved automatically. On a drag
+handle, arrow keys move and Shift+arrows resize. Use the panel header buttons
+to minimize, maximize or hide. Show hidden panels from Layout > Visible panels.
+Reset current layout restores only the current layout's default arrangement.
+
+DVK opens below FlexRadio; radio Filters follow it. Manually moving or resizing
+either card releases that card from automatic docking. Selected station and HF
+conditions share the right half by default, then become freely placed when
+moved or resized. Defaults start those optional panels hidden. Spots starts
+with room for ten rows, keeps its height independently of the other column,
+and can be resized manually. Narrow screens stack the panels.
+
+Log4OM 2 on the same PC
+======================
+
+Expand Log QSO options above the map. The two logging options start
+unchecked. RadioDesk remembers your selections and port settings.
+
+Send callsign to Log4OM
+-----------------------
+
+Enable Remote Control in Log4OM under Settings > Program Configuration >
+Software integration > Connections > Remote Control. Click Save and apply.
+Set RadioDesk's Remote Control port to the same value. RadioDesk defaults to 2241.
+
+Enable Send callsign to Log4OM in RadioDesk and click a spot frequency.
+For POTA, WWFF or SOTA, open Awards (F3) in Log4OM before clicking the
+frequency. RadioDesk selects the matching award and adds the exact
+reference to the open QSO when it finds a match. Look for the reference
+next to POTA@, WWFF@ or SOTA@ in Awards. Use Copy ref if needed.
+
+If the spot includes a park, reserve or summit name, RadioDesk appends it
+on a separate line in Log4OM's Note field after any existing text. You
+can edit the note before saving the contact in Log4OM.
+
+Save a QSO from RadioDesk
+-----------------------
+
+Configure an inbound UDP connection of type ADIF MESSAGE in Log4OM under
+Settings > Program Configuration > Software integration > Connections.
+Choose an available port and click Save and apply. Set ADIF input port to
+the same value in RadioDesk. RadioDesk defaults to 2234. Remote Control and
+ADIF MESSAGE are separate services and must use different ports.
+
+Enable Fill Log QSO panel to prefill the form from a spot or click
+New QSO to enter a contact manually. RadioDesk reads the selected FlexRadio
+slice while the page is visible. Read radio uses its current values.
+Power and both RST values carry over to the next QSO.
+
+Click Log QSO to send one ADIF record to Log4OM on the same PC. Log4OM
+handles the import into its connected database. UDP submission has no
+save confirmation, so check the Log4OM log before resending a contact.
+https://www.log4om.com/l4ong/usermanual/Log4OMNG_ENU_ADV.pdf
+
+DX history
+==========
+
+In Log4OM, open Support > Self Care. Under Database Info, note the path
+shown next to SQLite Database Name. In RadioDesk, select DX spots >
+Log settings > Choose log file and select that SQLite file. You can
+also paste the path and click Load history.
+
+RadioDesk reads the active database without modifying QSO records and
+refreshes history with the DX spot list. Click Load history to refresh
+immediately. An existing ADIF export can also be opened.
+
+Worked bands shows the exact callsign. Country, Band, Mode and DXCC use
+entity and mode data from the log. Confirmation colors are available
+when RadioDesk recognizes the confirmation fields. SQLite files that store
+confirmations only in Log4OM's QsoConfirmations field show worked history.
+
+QRZ.com
+=======
+
+In Selected station, expand QRZ.com account and sign in. Remember login stores
+the login in Windows Credential Manager. Sign out and forget removes it.
+Full details require QRZ XML Data access. The profile link stays visible
+when QRZ does not return a profile image.
+
+
+HF CONDITIONS
+Open HF conditions, then Location & MUF station. Enter your 4-, 6- or 8-character
+Maidenhead locator and Save. Auto selects the nearest usable ionosonde within
+2,000 km from the global KC2G/GIRO catalogue. Readings must be at most one hour
+old, no more than five minutes in the future, and have confidence >=50. Manual
+selection stays on the chosen station, even if currently unavailable.
+
+Station name, distance, observation time and confidence are shown. Missing or
+stale data appear as unavailable. Your locator is stored in this browser and
+is not sent to the propagation data services. SFI/A/K and the Day/Night table
+are general HF conditions. Regional MUF(3000) is not a forecast for a specific
+spot or a guarantee of contact. Per-spot propagation predictions are not
+included in this release.
+
+TROUBLESHOOTING
+- Another version is running: use its Quit button, then reopen RadioDesk.
+- Start fails: confirm 64-bit Python is installed and accessible through the
+  Python launcher (py.exe) or PATH; keep Resources beside the EXE and extract
+  the entire ZIP first. Try a shorter folder path if required by the launcher.
+- No radio connection: check the radio IP, open slice, local network and any
+  Windows firewall restrictions for Python. TCP control uses radio port 4992;
+  digital meters also require the radio's UDP packets to reach this PC.
+- Empty meters / No fresh UDP meter data: follow WINDOWS FIREWALL above.
+  Working band buttons do not prove that incoming meter data is allowed.
+- No spots: clear filters, read the feed message, check internet access and
+  allow the source time to retry. Source outages can affect individual feeds.
+- Log4OM: check the configured ports, enable the intended input service and
+  confirm Log4OM is running on this PC. A sent QSO must be checked in the log.
+- Awards/Note filling requires a visible Log4OM window. Do not run one program
+  as administrator and the other at normal privilege. Use Copy ref if needed.
+- Empty MUF: set a locator or choose a station. Distant, stale and
+  low-confidence readings are not silently substituted.
+
+DATA SOURCES AND ACKNOWLEDGEMENTS
+POTA: Parks on the Air; WWFF/SOTA and DX aggregation: Spothole (spothole.app).
+HF indices/general forecast: N0NBH/HAMQSL with source credits in HF conditions.
+Regional ionosonde data: KC2G / GIRO / station operators; see the source links.
+Leaflet/map and GridStack license notices remain included in app Resources.
+
+RELEASE 2.1, BUILD 81
+This release includes the spot-transfer stability updates, shared Spot age,
+automatic duplicate rejection and the compact spot-sync status. Your existing
+features and saved layouts are retained. It uses the established Windows
+start program and the updated Resources supplied together in this ZIP.
+Automated tests use simulated radio services; availability and behaviour also
+depend on your station, radio firmware and external data sources.
+
+RADIO DIAGNOSTICS
+DVK1-DVK12 use the radio's native playback command. Optional missing GUI
+session information does not block playback. RadioDesk does not issue a
+separate PTT command, register another GUI or change the Maestro TX slice.
+
+If a problem remains, expand Connection in the FlexRadio panel and choose
+Save radio diagnostics after reproducing it. This saves a JSON file with
+radio client/slice states, DVK/interlock states, recent DVK command replies
+and meter reception information. Saving diagnostics does not start
+transmission or change radio settings. Send the file to the developer.

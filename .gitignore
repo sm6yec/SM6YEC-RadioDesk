@@ -1,0 +1,33 @@
+# Python and development environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+# Node/browser test dependencies and output
+node_modules/
+playwright-report/
+test-results/
+# Local secrets, logs and databases
+.env
+.env.*
+!.env.example
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.adi
+*.adif
+RadioDesk-radio-diagnostics*.json
+# OS/editor output
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Generated packages
+*.zip
+*.exe
+build/
+dist/

@@ -1,0 +1,104 @@
+.activation-panel { margin: 6px 17px 12px; }
+.activation-panel summary {
+  padding: 8px 0;
+  color: #ecf4f8;
+  font-size: .92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+.map-toolbar .quiet { padding: 4px 0; }
+.map-toolbar > span:last-child { margin-left: auto; }
+#activation-map {
+  height: clamp(240px, 40vh, 380px);
+  border: 1px solid #385668;
+  border-radius: 8px;
+  background: #122737;
+  z-index: 0;
+}
+.activation-pin {
+  border: 2px solid #0d222e;
+  border-radius: 50%;
+  background: var(--band-color, var(--program-color, #edf4f8));
+  box-shadow: 0 0 0 1px var(--band-color, var(--program-color, #edf4f8));
+}
+.activation-pin:hover, .activation-pin:focus { background: #fff; }
+.activation-popup .leaflet-popup-content-wrapper,
+.activation-popup .leaflet-popup-tip { color: #eef8fa; background: #142b38; }
+.activation-popup .leaflet-popup-content { min-width: 170px; }
+.activation-popup ul { padding: 0; margin: 6px 0 12px; list-style: none; }
+.activation-popup li { margin: 4px 0; }
+.activation-popup .frequency { padding: 3px 6px; }
+#activation-map .leaflet-control-attribution { background: #142b38; color: #c7dce5; }
+#activation-map .leaflet-control-attribution a { color: #b4eafc; }
+.brand .brand-name { color: #fff; }
+
+.program-pota { --program-color: #8ee4ca; }
+.program-wwff { --program-color: #f9ca78; }
+.program-sota { --program-color: #b9b1fa; }
+.program-badge {
+  color: var(--program-color);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: .67rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.map-legend { display: inline-flex; flex-wrap: wrap; gap: 5px 10px; }
+.map-legend[hidden] { display: none; }
+.map-legend > span { white-space: nowrap; }
+.map-legend > span::before {
+  content: "";
+  display: inline-block;
+  width: .55rem;
+  height: .55rem;
+  margin-right: .32rem;
+  border-radius: 50%;
+  background: var(--program-color);
+}
+
+.band-badge {
+  display: inline-block;
+  color: var(--band-color, #c8dce7);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.band-2200-m { --band-color: #d3a59d; }
+.band-630-m { --band-color: #b7db92; }
+.band-160-m { --band-color: #e8b0bc; }
+.band-80-m { --band-color: #f4a66d; }
+.band-60-m { --band-color: #e5aeff; }
+.band-40-m { --band-color: #ffd567; }
+.band-30-m { --band-color: #a6e687; }
+.band-20-m { --band-color: #63e2b6; }
+.band-17-m { --band-color: #65e5f3; }
+.band-15-m { --band-color: #86baff; }
+.band-12-m { --band-color: #b5a9ff; }
+.band-10-m { --band-color: #ff9eeb; }
+.band-8-m { --band-color: #f1dca5; }
+.band-6-m { --band-color: #ff8d99; }
+.band-4-m { --band-color: #afe2d6; }
+.band-2-m { --band-color: #c9e283; }
+.band-1-25-m { --band-color: #ffb8a1; }
+.band-70-cm { --band-color: #d5f3fc; }
+.band-33-cm { --band-color: #bfc5f0; }
+.band-23-cm { --band-color: #b7c7a8; }
+.band-13-cm { --band-color: #edbeff; }
+.band-9-cm { --band-color: #f0a9a5; }
+.band-6-cm { --band-color: #a0c6b5; }
+.band-3-cm { --band-color: #c8abde; }
+
+.band-other { --band-color: #aeb6bf; }

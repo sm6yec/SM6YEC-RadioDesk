@@ -1,0 +1,1686 @@
+--- a/mac/app.js
++++ b/mac/app.js
+@@ -15,6 +15,12 @@
+ const host = byId("host");
+ const slice = byId("slice");
+ const panadapter = byId("panadapter");
++const spotAge = byId("spot-age");
++try {
++  const saved = localStorage.getItem("radioDeskCommonSpotAge");
++  spotAge.value = ["900", "1800", "2700", "3600"].includes(saved) ? saved : "1800";
++} catch { spotAge.value = "1800"; }
++let nextSpotExpiry = Infinity;
+ const panadapterStatus = byId("panadapter-status");
+ const spotterLog = byId("spotter-log");
+ const maclogger = byId("maclogger");
+@@ -43,8 +49,6 @@
+ let sortDirection = -1;
+ let busy = false;
+ let lastTuned = "";
+-let pushPending = false;
+-let pushing = false;
+ let quitting = false;
+ let feedRequest = 0;
+ let refreshTimer;
+@@ -389,7 +393,7 @@
+     dxLogChoose.disabled = dxLogLoad.disabled = false;
+   }
+ });
+-dxSearch.addEventListener("input", draw);
++dxSearch.addEventListener("input", () => { draw(); queuePanadapter(); });
+ 
+ function draw() {
+   const dx = program.value === "DX";
+@@ -400,13 +404,14 @@
+   byId("dx-band-value").textContent = dxBands.size ? [...dxBands].join(", ") : "All bands";
+   byId("dx-mode-value").textContent = dxModes.size ? [...dxModes].map(name=>name==="PHONE"?"Phone":name).join(", ") : "All modes";
+   const search = dx ? dxSearch.value.trim().toUpperCase() : "";
+-  const filtered = spots.filter((spot) =>
++  const filtered = window.RadioDeskSpotSelection(spots.filter((spot) =>
+     (!search || spot.call.toUpperCase().includes(search)) &&
+     (!program.value || spot.program === program.value) &&
+     (dx ? !dxBands.size || dxBands.has(spot.band) : !band.value || spot.band === band.value) &&
+     (!continent.value || spot.continent === continent.value) &&
+     (dx ? !dxModes.size || (dxModes.has(dxModeChoice(spot)) || (dxModes.has("DATA") && spot.modeType==="DATA")) : !mode.value || spot.mode === mode.value)
+-  ).sort(sortSpots);
++  ), Number(spotAge.value)).sort(sortSpots);
++  nextSpotExpiry = filtered.reduce((next, spot) => Math.min(next, (spot.time+Number(spotAge.value))*1000), Infinity);
+   const focusId = rows.contains(document.activeElement) ? document.activeElement.dataset.spot : "";
+   const fragment = document.createDocumentFragment();
+   byId("map-title").textContent = dx ? "DX map" : "Activation map";
+@@ -520,7 +525,7 @@
+   byId("reset").hidden = !(band.value || continent.value || mode.value ||
+     (dx ? dxBands.size || dxModes.size || search : program.value));
+   byId("count").textContent = updated
+-    ? `${filtered.length} of ${spots.length} spots`
++    ? `${filtered.length} spots · last ${Number(spotAge.value)/60} min`
+     : (feedError ? "Spot feeds unavailable" : "Loading spots…");
+   const empty = byId("empty");
+   empty.hidden = filtered.length > 0;
+@@ -618,43 +623,62 @@
+   }
+ });
+ 
+-async function queuePanadapter() {
+-  if (quitting || window.SpotterLayout?.stationControls===false || !panadapter.checked || !connectedHost) return;
+-  pushPending = true;
+-  if (pushing) return;
+-  pushing = true;
+-  try {
+-    while (!quitting && window.SpotterLayout?.stationControls!==false && pushPending && panadapter.checked && connectedHost) {
+-      pushPending = false;
+-      const address = connectedHost;
+-      if (!updated) {
+-        panadapterStatus.textContent = "Waiting for fresh spots.";
+-        break;
+-      }
+-      panadapterStatus.textContent = "Sending spots…";
+-      try {
+-        const result = await post("/api/panadapter", {
+-          host: address, program: program.value, band: band.value, bands: program.value === "DX" ? [...dxBands] : [],
+-          continent: continent.value, mode: mode.value, modes: program.value === "DX" ? [...dxModes] : [],
+-        });
+-        if (panadapter.checked && connectedHost === address) {
+-          panadapterStatus.textContent = result.count
+-            ? `${result.count} spots sent · visible when their frequencies are in view`
+-            : "No spots match the filters.";
+-        }
+-      } catch (error) {
+-        if (panadapter.checked && connectedHost === address) panadapterStatus.textContent = error.message;
+-      }
+-    }
+-  } finally {
+-    pushing = false;
+-  }
+-}
+-
+-panadapter.addEventListener("change", () => {
+-  if (panadapter.checked) queuePanadapter();
+-  else panadapterStatus.textContent = "Sent spots expire within two minutes.";
+-});
++const spotSync = window.createRadioDeskSpotSync({
++  request: async (data) => {
++    const controller = new AbortController();
++    const timer = setTimeout(() => controller.abort(), 5000);
++    try {
++      const response = await fetch("/api/panadapter", {method: "POST",
++        headers: {"Content-Type": "application/json", "X-Spotter-Token": token},
++        body: JSON.stringify(data), signal: controller.signal});
++      const result = await response.json();
++      if (!response.ok) throw new Error(result.error || "Could not update radio spots.");
++      return result;
++    } finally { clearTimeout(timer); }
++  },
++  status: (result, sent) => {
++    if (quitting) return;
++    const visible = panadapter.checked && connectedHost === sent.host && window.SpotterLayout?.stationControls!==false;
++    setPanadapterStatus(result.error || (!sent.enabled ? "Waiting for fresh spots…"
++      : result.pending ? "Sending spots…" : "Spots synced"), visible);
++  },
++});
++let panadapterSelection = "";
++function setPanadapterStatus(text, visible) {
++  panadapterStatus.hidden = !visible;
++  if (panadapterStatus.textContent !== text) panadapterStatus.textContent = text;
++}
++function queuePanadapter(forceOff = false) {
++  if (quitting) return;
++  const payload = {host: connectedHost,
++    enabled: !forceOff && window.SpotterLayout?.stationControls!==false && panadapter.checked && !!connectedHost && !!updated,
++    maxAge: Number(spotAge.value),
++    program: program.value, band: band.value, bands: program.value === "DX" ? [...dxBands] : [],
++    continent: continent.value, mode: mode.value, modes: program.value === "DX" ? [...dxModes] : [],
++    search: program.value === "DX" ? dxSearch.value.trim().toUpperCase() : "",
++  };
++  const visible = !forceOff && panadapter.checked && !!connectedHost && window.SpotterLayout?.stationControls!==false;
++  const selection = JSON.stringify(payload);
++  if (!visible) setPanadapterStatus("", false);
++  else if (!updated) setPanadapterStatus("Waiting for fresh spots…", true);
++  else if (selection !== panadapterSelection) setPanadapterStatus("Sending spots…", true);
++  panadapterSelection = selection;
++  return spotSync.update(payload);
++}
++panadapter.addEventListener("change", () => queuePanadapter());
++spotAge.addEventListener("change", () => {
++  try { localStorage.setItem("radioDeskCommonSpotAge", spotAge.value); } catch { /* Optional. */ }
++  draw();
++  queuePanadapter();
++});
++window.addEventListener("radiodesk-station-controls", () => queuePanadapter());
++// Heartbeat also displays worker progress between feed refreshes. If the tab
++// closes or stops heartbeating, the server lease actively removes our spots.
++setInterval(() => {
++  if (quitting) return;
++  if (Date.now() > nextSpotExpiry) draw();
++  if (connectedHost) queuePanadapter();
++}, 5000);
+ 
+ function canReadQsoRadio() {
+   return window.SpotterLayout?.stationControls!==false && !!connectedHost && !!slice.value && !busy && !quitting;
+@@ -686,6 +710,7 @@
+ 
+ let radioGeneration = 0;
+ function clearRadio() {
++  queuePanadapter(true);
+   radioGeneration += 1;
+   dspResult = null;
+   dspLastAction = "";
+@@ -830,13 +855,14 @@
+     selectedDX = "";
+     spots = [];
+     updated = feedError = received = null;
++    queuePanadapter();
+     byId("feed-dot").className = "dot";
+     byId("feed-status").textContent = "Loading spots…";
+     draw();
+     refresh();
+     return;
+   }
+-  if(dx && dxSpotRequest()!==dxQueryKey){spots=[];updated=null;draw();refresh();return;}
++  if(dx && dxSpotRequest()!==dxQueryKey){spots=[];updated=null;queuePanadapter();draw();refresh();return;}
+   draw();
+   queuePanadapter();
+ }
+--- a/mac/index.html
++++ b/mac/index.html
+@@ -13,6 +13,8 @@
+   <link rel="stylesheet" href="/workspace.css">
+   <script src="/leaflet.js" defer></script>
+   <script src="/activation-map.js" defer></script>
++  <script src="/spot-selection.js" defer></script>
++  <script src="/spot-sync.js" defer></script>
+   <script src="/app.js" defer></script>
+   <script src="/qso-form.js" defer></script>
+   <script src="/radio-meters.js" defer></script>
+@@ -298,7 +300,13 @@
+           <input id="dx-search" type="search" autocomplete="off" spellcheck="false">
+         </label>
+         <button type="button" id="reset" class="quiet" hidden>Clear filters</button>
+-        <label class="panadapter-option" for="panadapter"><input id="panadapter" type="checkbox" disabled> Show spots in SmartSDR and Maestro</label>
++        <div class="spot-display-controls">
++          <label class="panadapter-option" for="panadapter"><input id="panadapter" type="checkbox" disabled> Show spots in SmartSDR and Maestro</label>
++          <label class="spot-age-label" for="spot-age">Spot age
++            <select id="spot-age" aria-describedby="spot-age-help"><option value="900">15 min</option><option value="1800" selected>30 min</option><option value="2700">45 min</option><option value="3600">60 min</option></select>
++          </label>
++          <span id="spot-age-help" hidden>Maximum report age in the app list, map, SmartSDR and Maestro. Newest report per callsign, band and mode is shown.</span>
++        </div>
+       </div>
+       <details class="spot-log-options">
+         <summary>Log QSO options</summary>
+@@ -315,7 +323,6 @@
+       </details>
+       <div class="spot-action-status">
+         <span id="selection-status" role="status"></span>
+-        <span id="panadapter-status" role="status"></span>
+         <button id="copy-reference" type="button" class="quiet" hidden></button>
+         <span id="copy-reference-status" role="status"></span>
+       </div>
+@@ -345,7 +352,7 @@
+         <a id="dx-log-link" href="#dx-log">Log settings</a>
+       </div>
+       <div class="table-info">
+-        <span id="count" aria-live="polite">Loading spots…</span>
++        <span class="spot-summary"><span id="count" aria-live="polite">Loading spots…</span><span id="panadapter-status" role="status" hidden></span></span>
+         <span id="table-hint" class="hint">Click a frequency to tune the radio.</span>
+       </div>
+       <div id="spot-table" class="table-wrap" tabindex="0" aria-label="Spot list">
+@@ -403,7 +410,7 @@
+     <div id="workspace-grid" class="grid-stack workspace-grid" hidden></div>
+     <div id="workspace-hidden" hidden></div>
+     <p id="workspace-empty" hidden>All panels are hidden. Open Layout to show a panel.</p>
+-    <footer><span>Parks on the Air® · WWFF, SOTA and DX via <a href="https://spothole.app/" target="_blank" rel="noopener">Spothole</a></span><span>v2.1 · build 73</span></footer>
++    <footer><span>Parks on the Air® · WWFF, SOTA and DX via <a href="https://spothole.app/" target="_blank" rel="noopener">Spothole</a></span><span>v2.1 · build 81</span></footer>
+   </main>
+ </body>
+ </html>
+--- a/mac/spot-selection.js
++++ b/mac/spot-selection.js
+@@ -0,0 +1,16 @@
++/* Keep this policy aligned with spot_selection.py. It runs after normal filters. */
++(function (root) {
++  'use strict';
++  root.RadioDeskSpotSelection = function (spots, maxAge = 1800, now = Date.now()/1000) {
++    if (![900, 1800, 2700, 3600].includes(maxAge)) throw new Error('Invalid spot age.');
++    const latest = new Map();
++    for (const spot of spots) {
++      const stamp = spot.time;
++      if (typeof stamp !== 'number' || !Number.isFinite(stamp) || stamp < now-maxAge || stamp > now+300) continue;
++      const key = JSON.stringify(['call','band','mode'].map(field => String(spot[field] || '').trim().toUpperCase()));
++      const previous = latest.get(key);
++      if (!previous || stamp >= previous.time) latest.set(key, spot);
++    }
++    return [...latest.values()];
++  };
++})(typeof window === 'undefined' ? globalThis : window);
+--- a/mac/spot-sync.js
++++ b/mac/spot-sync.js
+@@ -0,0 +1,30 @@
++/* One in-flight request, latest intent wins. A late reply cannot repaint a
++ * newer view, and an off request is never lost behind an earlier on request. */
++(function (root) {
++  'use strict';
++  root.createRadioDeskSpotSync = function ({request, status}) {
++    let desired, version = 0, running = null, lastHost = '';
++    function update(payload) {
++      if (payload.host) lastHost = payload.host;
++      desired = {...payload, host: payload.host || lastHost};
++      version++;
++      if (!running) running = Promise.resolve().then(drain).finally(() => { running = null; });
++      return running;
++    }
++    async function drain() {
++      let sent = -1;
++      while (sent !== version) {
++        sent = version;
++        const body = {...desired};
++        if (!body.host) continue;
++        try {
++          const result = await request(body);
++          if (sent === version) status(result, body);
++        } catch (error) {
++          if (sent === version) status({error: error.message}, body);
++        }
++      }
++    }
++    return {update};
++  };
++})(typeof window === 'undefined' ? globalThis : window);
+--- a/mac/spot_publisher.py
++++ b/mac/spot_publisher.py
+@@ -0,0 +1,304 @@
++"""Paced, asynchronous FlexRadio spot reconciliation, shared by Mac and Windows.
++
++Only this worker owns the spot TCP session. It never acquires the radio-control
++lock. Failed/ambiguous adds reserve capacity until their acknowledged index is
++recovered or their finite radio lifetime has elapsed. No global clear is used.
++"""
++import logging
++import re
++import secrets
++import threading
++import time
++from spot_selection import SPOT_AGES, DEFAULT_AGE, select_spots
++
++LIFETIME = 600
++BATCH = 10
++INTERVAL = 5.0
++PACE = 0.1
++LEASE = 30.0
++LOG = logging.getLogger(__name__)
++
++
++def spot_key(fields):
++    try:
++        return fields['callsign'].upper(), round(float(fields['rx_freq'])*1000000)
++    except (KeyError, ValueError, OverflowError, TypeError):
++        return None
++
++
++class SpotPublisher:
++    def __init__(self, connect, feed, command, rejected, *, interval=INTERVAL, pace=PACE):
++        self.connect, self.feed, self.command, self.rejected = connect, feed, command, rejected
++        self.interval, self.pace = interval, pace
++        self.source = 'RadioDesk-' + secrets.token_hex(8)
++        self.condition = threading.Condition()
++        self.revision = 0
++        self.target = None
++        self.filters = {}
++        self.lifetimes = {}
++        self.lease = 0
++        self.radio = None
++        self.host = None
++        self.owned = {}  # key -> acknowledged index, fingerprint, last renewal
++        self.uncertain_until = 0
++        self.error = ''
++        self.desired_count = 0
++        self.count = 0
++        self.pending = False
++        self.stopping = False
++        self.shutdown_deadline = float('inf')
++        self.thread = threading.Thread(target=self._run, name='RadioDesk-spots', daemon=True)
++        self.thread.start()
++
++    def configure(self, host, payload):
++        enabled = payload.get('enabled', True)
++        max_age = payload.get('maxAge', DEFAULT_AGE)
++        if type(enabled) is not bool or type(max_age) is not int or max_age not in SPOT_AGES:
++            raise ValueError('Invalid spot settings.')
++        filters = {k: payload.get(k) for k in ('program', 'band', 'bands', 'continent', 'mode', 'modes', 'search')}
++        filters['maxAge'] = max_age
++        for key in ('bands', 'modes'):
++            if filters[key] is None: filters[key] = []
++        # Requests and worker share only a small in-memory snapshot, never I/O.
++        with self.condition:
++            target = host if enabled else None
++            if (target, filters) != (self.target, self.filters):
++                self.revision += 1
++                self.target, self.filters = target, filters
++                self.pending = True
++            self.lease = time.monotonic() + LEASE
++            self.condition.notify_all()
++            return self._status()
++
++    def disable(self):
++        with self.condition:
++            self.target = None
++            self.revision += 1
++            self.pending = True
++            self.condition.notify_all()
++
++    def _status(self):
++        return {'count': self.count, 'desired': self.desired_count,
++                'maxAge': self.filters.get('maxAge', DEFAULT_AGE),
++                'pending': self.pending, 'error': self.error,
++                'enabled': self.target is not None, 'revision': self.revision}
++
++    def snapshot(self):
++        with self.condition:
++            return self._status()
++
++    def close(self, timeout=4):
++        # Best effort active removal on app quit, with a bounded shutdown. The
++        # worker continues cleanup if the socket is slow; finite lifetime is the
++        # fallback after process exit or a lost network connection.
++        with self.condition:
++            self.shutdown_deadline = time.monotonic() + timeout
++            self.stopping = True
++            self.target = None
++            self.revision += 1
++            self.condition.notify_all()
++        self.thread.join(timeout)
++
++    def _current(self, revision):
++        with self.condition:
++            return self.revision == revision
++
++    def _open(self):
++        if self.radio and (self.radio.closed or self.radio.failure):
++            self.radio.close()
++            self.radio = None
++        if self.radio is None:
++            self.radio = self.connect(self.host)
++            self.radio.command('sub spot all')
++            # Status replay precedes the command response on current firmware;
++            # a quiet window also accommodates status streamed just after it.
++            self.radio.wait_spot_snapshot()
++
++    def _inventory(self):
++        return self.radio.spot_snapshot()
++
++    @staticmethod
++    def lifetime_for(count):
++        cycles = (count+BATCH-1)//BATCH
++        return max(LIFETIME, int(cycles*(INTERVAL+BATCH*PACE)*3+60))
++
++    def _wire(self, command, lifetime):
++        return (command.replace('timestamp=0 ', 'timestamp=%d ' % int(time.time()))
++                .replace('source=RadioDesk', 'source='+self.source)
++                .replace('lifetime_seconds=%d ' % LIFETIME, 'lifetime_seconds=%d ' % lifetime))
++
++    def _remove(self, index):
++        # Recheck source immediately before *every* destructive command. If
++        # another client replaced a spot, relinquish it without touching it.
++        fields = self.radio.spot_at(index)
++        if fields is None or fields.get('source') != self.source:
++            return
++        try:
++            self.radio.command('spot remove %d' % index)
++        except self.rejected as error:
++            if not re.search(r'code 500000bc\b', str(error), re.I):
++                raise
++
++    def _step(self):
++        with self.condition:
++            if self.target and time.monotonic() > self.lease:
++                self.target = None
++                self.revision += 1
++            revision, target, filters = self.revision, self.target, dict(self.filters)
++        now = time.monotonic()
++        # Finish cleaning the previous radio before sending anything to a new
++        # radio. This happens only on the spot thread, not the control thread.
++        switching = self.host is not None and self.host != target
++        if self.host is None:
++            self.host = target
++        if self.host is None:
++            self.count = self.desired_count = 0
++            self.pending = False
++            return
++        desired = {}
++        feed_error = ''
++        if not switching and target:
++            try:
++                for spot in select_spots(self.feed(filters), filters["maxAge"], now=time.time()):
++                    # Reject stale individual reports even if a feed refresh
++                    # itself is recent. Missing timestamps are not publishable.
++                    if filters.get('search') and str(filters['search']).upper() not in spot['call'].upper():
++                        continue
++                    stamp = spot.get('time')
++                    if not isinstance(stamp, (int, float)) or not time.time()-filters['maxAge'] <= stamp <= time.time()+300:
++                        continue
++                    wire = self.command(spot, 0)
++                    if wire:
++                        key = spot['call'].upper(), spot['hz']
++                        desired.setdefault(key, wire)
++            except Exception as error:
++                # Never retain an old filtered list when the feed is stale.
++                feed_error = str(error)
++        if not self._current(revision):
++            return
++        self.desired_count = len(desired)
++        self._open()
++        inventory = self._inventory()
++        foreign_keys = {spot_key(f) for f in inventory.values() if f.get('source') != self.source}
++        desired = {key: wire for key, wire in desired.items() if key not in foreign_keys}
++        self.desired_count = len(desired)
++        # A fixed 600-second lifetime cannot sustain a large list at the safe
++        # FILMFIX6 send rate. Reserve three complete sweeps plus a minute, so
++        # renewal does not crowd out initial delivery. Live stale removal still
++        # runs each cycle; only the crash/offline expiry fallback grows.
++        lifetime = self.lifetime_for(len(desired))
++        # Recover orphaned acknowledged/status-only adds by session source.
++        # In particular this recovers an add whose reply was lost.
++        ours = {i: f for i, f in inventory.items() if f.get('source') == self.source}
++        tracked = {record[0] for record in self.owned.values()}
++        orphaned = [i for i in ours if i not in tracked]
++        budget = BATCH
++        for index in orphaned:
++            if not self._current(revision) or budget == 0:
++                return
++            self._remove(index)
++            budget -= 1
++            if self.pace: time.sleep(self.pace)
++        # On an ambiguous add we cannot prove that replay contains everything.
++        # Reserve one slot and pause all new adds for its maximum lifetime.
++        uncertain = now < self.uncertain_until
++        if not uncertain:
++            self.uncertain_until = 0
++        for key, record in list(self.owned.items()):
++            index, fingerprint, sent_at = record
++            fields = self.radio.spot_at(index)
++            if fields is None or 'source' not in fields:
++                # A missing/delayed status is NOT evidence that an acknowledged
++                # add disappeared. Never free its capacity and flood duplicates.
++                if self.radio.spot_removed(index) or now-sent_at >= self.lifetimes.get(index, LIFETIME)+5:
++                    self.lifetimes.pop(index, None)
++                    del self.owned[key]
++                continue
++            if fields.get('source') != self.source:
++                self.lifetimes.pop(index, None)
++                del self.owned[key]
++                continue
++            if key not in desired:
++                if budget == 0 or not self._current(revision):
++                    break
++                self._remove(index)
++                self.lifetimes.pop(index, None)
++                del self.owned[key]
++                budget -= 1
++                if self.pace: time.sleep(self.pace)
++        # All obsolete markers are removed before new ones are added.
++        stale = any(key not in desired for key in self.owned) or bool(orphaned)
++        if not stale and not uncertain:
++            # Oldest acknowledged markers get renewal priority over new adds.
++            ordered = sorted(desired, key=lambda key: (key not in self.owned, self.owned.get(key, (0, 0, float('inf')))[2]))
++            for key in ordered:
++                wire = desired[key]
++                if budget == 0 or not self._current(revision):
++                    break
++                if self.radio.spot_conflict(key, self.source):
++                    continue  # never overwrite a spot owned by another program
++                record = self.owned.get(key)
++                if record:
++                    index, fingerprint, sent_at = record
++                    if fingerprint == wire and now-sent_at < self.lifetimes.get(index, LIFETIME)*0.9:
++                        continue
++                    if (self.radio.spot_at(index) or {}).get('source') != self.source:
++                        continue
++                    # Indexed update, not another add. Only changes or the
++                    # near-expiry lifetime renewal generate this command.
++                    update = wire.replace('spot add ', 'spot set %d ' % index, 1)
++                    self.radio.command(self._wire(update, lifetime))
++                    self.lifetimes[index] = lifetime
++                    self.owned[key] = (index, wire, time.monotonic())
++                else:
++                    self.uncertain_until = time.monotonic()+lifetime+5
++                    try:
++                        reply = self.radio.command(self._wire(wire, lifetime)).strip()
++                    except self.rejected:
++                        self.uncertain_until = 0  # explicit rejection cannot create a spot
++                        raise
++                    if not reply.isdecimal():
++                        raise ValueError('Unconfirmed radio spot index; additions paused for safety.')
++                    index = int(reply)
++                    # Add ACKs are not ownership proof if a competing client
++                    # changed the same index in the meantime.
++                    self.owned[key] = (index, wire, time.monotonic())
++                    self.lifetimes[index] = lifetime
++                    self.uncertain_until = 0
++                budget -= 1
++                if self.pace: time.sleep(self.pace)
++        self.count = len(self.owned)
++        self.pending = stale or uncertain or len(self.owned) < len(desired) or any(
++            record[1] != desired.get(key) or now-record[2] >= self.lifetimes.get(record[0], LIFETIME)*0.9
++            for key, record in self.owned.items())
++        self.error = feed_error or ('Unconfirmed spot add; waiting for its safe expiry.' if uncertain else '')
++        if switching and not self.owned and not orphaned and not uncertain:
++            self.radio.close()
++            self.radio, self.host = None, None
++            self.count = 0
++            self.pending = target is not None
++
++    def _run(self):
++        next_run = 0
++        while True:
++            with self.condition:
++                if self.stopping and time.monotonic() >= self.shutdown_deadline:
++                    if self.radio: self.radio.close()
++                    return
++                delay = next_run-time.monotonic()
++                if delay > 0:
++                    self.condition.wait(min(delay, max(0, self.shutdown_deadline-time.monotonic())))
++                    continue
++            try:
++                self._step()
++            except Exception as error:
++                self.error = str(error)
++                self.pending = True
++                LOG.warning('Spot sync on %s: %s', self.host, error)
++                if self.radio:
++                    self.radio.close()
++                    self.radio = None
++            with self.condition:
++                if self.stopping and self.host is None:
++                    return
++            next_run = time.monotonic()+self.interval
+--- a/mac/spot_selection.py
++++ b/mac/spot_selection.py
+@@ -0,0 +1,24 @@
++"""Shared selection policy: report age and newest call/band/mode report."""
++import math
++import time
++
++SPOT_AGES = (900, 1800, 2700, 3600)
++DEFAULT_AGE = 1800
++
++
++def select_spots(spots, max_age=DEFAULT_AGE, now=None):
++    if type(max_age) is not int or max_age not in SPOT_AGES:
++        raise ValueError('Invalid spot age.')
++    now = time.time() if now is None else now
++    latest = {}
++    for spot in spots:
++        stamp = spot.get('time')
++        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp):
++            continue
++        if not now-max_age <= stamp <= now+300:
++            continue
++        key = tuple(str(spot.get(field) or '').strip().upper() for field in ('call', 'band', 'mode'))
++        previous = latest.get(key)
++        if previous is None or stamp >= previous['time']:
++            latest[key] = spot
++    return list(latest.values())
+--- a/mac/spotter.py
++++ b/mac/spotter.py
+@@ -23,6 +23,7 @@
+ from maclogger_history import LogError, dxcc_id, history_log_path, mode_group, read_band_history
+ from urllib.request import Request, urlopen
+ import webbrowser
++from spot_publisher import SpotPublisher, spot_key
+ from radio_meters import RadioMeters
+ from propagation import PropagationFeed
+ from qrz import QrzError, QrzSession
+@@ -33,7 +34,7 @@
+ APP_BUILD = plistlib.loads(APP_PLIST.read_bytes())["CFBundleVersion"] if APP_PLIST.is_file() else ""
+ POTA_URL = "https://api.pota.app/spot/activator"
+ POLL_SECONDS = 60
+-PANADAPTER_LIFETIME = 120
++PANADAPTER_LIFETIME = 600
+ # Radio slice status uses display names, while several setter commands use
+ # algorithm names. They are intentionally separate (SmartSDR TCPIP slice API).
+ DSP_COMMANDS = {"nb": "nb", "nr": "nr", "anf": "anf", "nrf": "nrf",
+@@ -602,7 +603,7 @@
+     program = spot["program"]
+     details = " ".join(part for part in (program, spot["reference"], spot["mode"]) if part and part != "–")
+     comment = re.sub(r"[^A-Za-z0-9 /.-]", "", details).replace(" ", "\x7f")
+-    return (f"spot add rx_freq={mhz} callsign={callsign} source={program}-Spotter "
++    return (f"spot add rx_freq={mhz} callsign={callsign} source=RadioDesk "
+             f"color=#FF{SPOT_COLORS[program]} timestamp={timestamp} lifetime_seconds={PANADAPTER_LIFETIME} "
+             f"trigger_action=tune comment={comment}")
+ 
+@@ -611,6 +612,10 @@
+     def __init__(self, host, port):
+         self.socket = socket.create_connection((host, port), timeout=3)
+         self.socket.settimeout(0.25)
++        self.spot_states = {}
++        self.spot_keys = {}
++        self.removed_spots = {}
++        self.spot_revision = 0
+         self.sequence = 0
+         self.states = {}
+         self.band_frequencies = {}
+@@ -682,6 +687,27 @@
+                     seq = int(parts[0])
+                     if seq in self.responses:
+                         self.responses[seq] = parts[1:]
++            elif line.startswith("S") and "|spot " in line:
++                match = re.match(r"(\d+)\s+(.*)", line.split("|spot ", 1)[1])
++                if match:
++                    index, detail = int(match[1]), match[2]
++                    old_key = spot_key(self.spot_states.get(index, {}))
++                    if old_key in self.spot_keys:
++                        self.spot_keys[old_key].discard(index)
++                        if not self.spot_keys[old_key]: del self.spot_keys[old_key]
++                    if detail.strip() == "removed":
++                        self.spot_states.pop(index, None)
++                        self.removed_spots[index] = None
++                        if len(self.removed_spots) > 4096:
++                            self.removed_spots.pop(next(iter(self.removed_spots)))
++                    elif not detail.startswith("triggered"):
++                        fields = dict(re.findall(r"(\w+)=([^ ]*)", detail))
++                        self.spot_states.setdefault(index, {}).update(fields)
++                        self.removed_spots.pop(index, None)
++                    key = spot_key(self.spot_states.get(index, {}))
++                    if key is not None: self.spot_keys.setdefault(key, set()).add(index)
++                    self.spot_revision += 1
++                    self.condition.notify_all()
+             elif line.startswith("S") and "|meter " in line:
+                 self.meters.accept_definitions(line.split("|meter ", 1)[1])
+             elif line.startswith("S") and "|interlock " in line:
+@@ -1047,6 +1073,35 @@
+                 with self.condition:
+                     self.responses.pop(seq, None)
+ 
++    def spot_snapshot(self):
++        with self.condition:
++            return {index: dict(fields) for index, fields in self.spot_states.items()}
++
++    def spot_at(self, index):
++        with self.condition:
++            fields = self.spot_states.get(index)
++            return dict(fields) if fields is not None else None
++
++    def spot_conflict(self, key, source):
++        with self.condition:
++            return any(self.spot_states.get(index, {}).get('source') != source
++                       for index in self.spot_keys.get(key, ()))
++
++    def spot_removed(self, index):
++        with self.condition:
++            return index in self.removed_spots
++
++    def wait_spot_snapshot(self):
++        deadline = time.monotonic() + 1
++        with self.condition:
++            while True:
++                revision = self.spot_revision
++                self.condition.wait(0.15)
++                if self.closed or self.failure:
++                    raise ConnectionError("Spot connection closed during inventory replay.")
++                if revision == self.spot_revision or time.monotonic() >= deadline:
++                    return
++
+     def slices(self):
+         if not self.subscribed:
+             self.command("sub slice all")
+@@ -1093,14 +1148,19 @@
+         self.qrz = QrzSession()
+         self.feed = SpotFeed()
+         self.propagation = PropagationFeed()
++        self.spot_publisher = SpotPublisher(
++            lambda host: FlexConnection(host, self.radio_port),
++            self.feed.panadapter_spots, panadapter_command, AppError)
+ 
+     def close_radio(self):
++        self.spot_publisher.disable()
+         if self.radio is not None:
+             self.radio.close()
+             self.radio = None
+             self.radio_host = None
+ 
+     def server_close(self):
++        self.spot_publisher.close()
+         self.propagation.close()
+         with self.radio_lock:
+             self.close_radio()
+@@ -1110,6 +1170,8 @@
+ class Handler(BaseHTTPRequestHandler):
+     STATIC = {
+         "/": ("index.html", "text/html; charset=utf-8"),
++        "/spot-selection.js": ("spot-selection.js", "text/javascript; charset=utf-8"),
++        "/spot-sync.js": ("spot-sync.js", "text/javascript; charset=utf-8"),
+         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+         "/radio-meters.js": ("radio-meters.js", "text/javascript; charset=utf-8"),
+         "/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+@@ -1289,16 +1351,16 @@
+         result["path"] = str(normalized)
+         return result
+ 
+-    def publish_panadapter(self, radio, filters):
+-        spots = self.server.feed.panadapter_spots(filters)
+-        timestamp = int(time.time())
+-        commands = [command for spot in spots if (command := panadapter_command(spot, timestamp))]
+-        for command in commands:
+-            radio.command(command)
+-        return {"count": len(commands)}
++    def publish_panadapter(self, host, payload):
++        if payload.get("enabled", True) and (self.server.radio is None or self.server.radio_host != host):
++            raise AppError("Connect to FlexRadio before enabling spots.")
++        return self.server.spot_publisher.configure(host, payload)
+ 
+     def radio_request(self, host, payload):
+         server = self.server
++        # No radio-control lock or socket I/O on the spot request path.
++        if self.path == "/api/panadapter":
++            return self.publish_panadapter(host, payload)
+         with server.radio_lock:
+             if self.path == "/api/radio" and payload.get("connect") is True and server.radio_host != host:
+                 server.close_radio()
+@@ -1319,8 +1381,6 @@
+                     return server.radio.dsp(payload.get("slice"), payload.get("action", "status"), payload.get("control"), payload.get("enabled"))
+                 if self.path == "/api/dvk":
+                     return server.radio.dvk(payload.get("action"), payload.get("id"))
+-                if self.path == "/api/panadapter":
+-                    return self.publish_panadapter(server.radio, payload)
+                 slices = server.radio.slices()
+                 if self.path == "/api/radio":
+                     return {"slices": slices}
+@@ -1362,7 +1422,7 @@
+     parser.add_argument("--no-browser", action="store_true")
+     options = parser.parse_args()
+     with SpotterServer(options.port, options.radio_port) as server:
+-        print(f"SM6YEC RadioDesk: {server.origin}", flush=True)
++        print(f"SM6YEC RadioDesk 2.1: {server.origin}", flush=True)
+         print("Use Quit SM6YEC RadioDesk or press Ctrl+C to exit.", flush=True)
+         if not options.no_browser:
+             threading.Timer(0.3, webbrowser.open, args=(server.origin,)).start()
+--- a/mac/style.css
++++ b/mac/style.css
+@@ -486,3 +486,8 @@
+ .propagation-bands { min-width: 0; }
+ .propagation-bands th, .propagation-bands td { font-size: inherit; }
+ .propagation-bands thead { background: transparent; }
++
++/* Keep radio transfer state beside the existing spot count, at the same size. */
++.spot-summary { min-width:0; overflow-wrap:anywhere; }
++.spot-summary #panadapter-status { font:inherit; color:inherit; }
++.spot-summary #panadapter-status:not([hidden])::before { content:" · "; }
+--- a/mac/workspace.css
++++ b/mac/workspace.css
+@@ -303,3 +303,9 @@
+ .workspace-standalone #qso-radio, .workspace-standalone #qso-radio-status { display:none; }
+ #selection-status { display:block; font-size:.76rem; color:var(--muted); }
+ #selection-status:empty { display:none; }
++
++/* Shared report-age control stays visible with station controls off. */
++.spot-display-controls { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 12px; }
++.workspace-spots .tools .spot-age-label { display:flex; align-items:center; flex-direction:row; white-space:nowrap; }
++.workspace-spots .tools #spot-age { width:auto; min-height:24px; padding:2px 6px; }
++
+--- a/mac/workspace.js
++++ b/mac/workspace.js
+@@ -259,6 +259,7 @@
+     restoreMaximize();save();stationControls=enabled;states=normalize(layouts[layoutSlot()]);
+     if(!enabled)for(const id of ["radio","dvk","filters"])stateFor(id).hidden=true;
+     renderAll();adjustColumns();syncStationControls();save();draw();
++    window.dispatchEvent(new Event("radiodesk-station-controls"));
+   }
+   byId("layout-station-controls").addEventListener("change",()=>setStationControls(byId("layout-station-controls").value==="on"));
+   byId("layout-station-toggle").addEventListener("click",()=>setStationControls(!stationControls));
+--- a/windows/app.js
++++ b/windows/app.js
+@@ -15,6 +15,12 @@
+ const host = byId("host");
+ const slice = byId("slice");
+ const panadapter = byId("panadapter");
++const spotAge = byId("spot-age");
++try {
++  const saved = localStorage.getItem("radioDeskCommonSpotAge");
++  spotAge.value = ["900", "1800", "2700", "3600"].includes(saved) ? saved : "1800";
++} catch { spotAge.value = "1800"; }
++let nextSpotExpiry = Infinity;
+ const panadapterStatus = byId("panadapter-status");
+ const spotterLog = byId("spotter-log");
+ const log4om = byId("log4om");
+@@ -43,8 +49,6 @@
+ let sortDirection = -1;
+ let busy = false;
+ let lastTuned = "";
+-let pushPending = false;
+-let pushing = false;
+ let quitting = false;
+ let feedRequest = 0;
+ let refreshTimer;
+@@ -400,7 +404,7 @@
+     dxLogChoose.disabled = dxLogLoad.disabled = false;
+   }
+ });
+-dxSearch.addEventListener("input", draw);
++dxSearch.addEventListener("input", () => { draw(); queuePanadapter(); });
+ 
+ function draw() {
+   const dx = program.value === "DX";
+@@ -411,13 +415,14 @@
+   byId("dx-band-value").textContent = dxBands.size ? [...dxBands].join(", ") : "All bands";
+   byId("dx-mode-value").textContent = dxModes.size ? [...dxModes].map(name=>name==="PHONE"?"Phone":name).join(", ") : "All modes";
+   const search = dx ? dxSearch.value.trim().toUpperCase() : "";
+-  const filtered = spots.filter((spot) =>
++  const filtered = window.RadioDeskSpotSelection(spots.filter((spot) =>
+     (!search || spot.call.toUpperCase().includes(search)) &&
+     (!program.value || spot.program === program.value) &&
+     (dx ? !dxBands.size || dxBands.has(spot.band) : !band.value || spot.band === band.value) &&
+     (!continent.value || spot.continent === continent.value) &&
+     (dx ? !dxModes.size || (dxModes.has(dxModeChoice(spot)) || (dxModes.has("DATA") && spot.modeType==="DATA")) : !mode.value || spot.mode === mode.value)
+-  ).sort(sortSpots);
++  ), Number(spotAge.value)).sort(sortSpots);
++  nextSpotExpiry = filtered.reduce((next, spot) => Math.min(next, (spot.time+Number(spotAge.value))*1000), Infinity);
+   const focusId = rows.contains(document.activeElement) ? document.activeElement.dataset.spot : "";
+   const fragment = document.createDocumentFragment();
+   byId("map-title").textContent = dx ? "DX map" : "Activation map";
+@@ -531,7 +536,7 @@
+   byId("reset").hidden = !(band.value || continent.value || mode.value ||
+     (dx ? dxBands.size || dxModes.size || search : program.value));
+   byId("count").textContent = updated
+-    ? `${filtered.length} of ${spots.length} spots`
++    ? `${filtered.length} spots · last ${Number(spotAge.value)/60} min`
+     : (feedError ? "Spot feeds unavailable" : "Loading spots…");
+   const empty = byId("empty");
+   empty.hidden = filtered.length > 0;
+@@ -629,43 +634,62 @@
+   }
+ });
+ 
+-async function queuePanadapter() {
+-  if (quitting || window.SpotterLayout?.stationControls===false || !panadapter.checked || !connectedHost) return;
+-  pushPending = true;
+-  if (pushing) return;
+-  pushing = true;
+-  try {
+-    while (!quitting && window.SpotterLayout?.stationControls!==false && pushPending && panadapter.checked && connectedHost) {
+-      pushPending = false;
+-      const address = connectedHost;
+-      if (!updated) {
+-        panadapterStatus.textContent = "Waiting for fresh spots.";
+-        break;
+-      }
+-      panadapterStatus.textContent = "Sending spots…";
+-      try {
+-        const result = await post("/api/panadapter", {
+-          host: address, program: program.value, band: band.value, bands: program.value === "DX" ? [...dxBands] : [],
+-          continent: continent.value, mode: mode.value, modes: program.value === "DX" ? [...dxModes] : [],
+-        });
+-        if (panadapter.checked && connectedHost === address) {
+-          panadapterStatus.textContent = result.count
+-            ? `${result.count} spots sent · visible when their frequencies are in view`
+-            : "No spots match the filters.";
+-        }
+-      } catch (error) {
+-        if (panadapter.checked && connectedHost === address) panadapterStatus.textContent = error.message;
+-      }
+-    }
+-  } finally {
+-    pushing = false;
+-  }
+-}
+-
+-panadapter.addEventListener("change", () => {
+-  if (panadapter.checked) queuePanadapter();
+-  else panadapterStatus.textContent = "Sent spots expire within two minutes.";
+-});
++const spotSync = window.createRadioDeskSpotSync({
++  request: async (data) => {
++    const controller = new AbortController();
++    const timer = setTimeout(() => controller.abort(), 5000);
++    try {
++      const response = await fetch("/api/panadapter", {method: "POST",
++        headers: {"Content-Type": "application/json", "X-Spotter-Token": token},
++        body: JSON.stringify(data), signal: controller.signal});
++      const result = await response.json();
++      if (!response.ok) throw new Error(result.error || "Could not update radio spots.");
++      return result;
++    } finally { clearTimeout(timer); }
++  },
++  status: (result, sent) => {
++    if (quitting) return;
++    const visible = panadapter.checked && connectedHost === sent.host && window.SpotterLayout?.stationControls!==false;
++    setPanadapterStatus(result.error || (!sent.enabled ? "Waiting for fresh spots…"
++      : result.pending ? "Sending spots…" : "Spots synced"), visible);
++  },
++});
++let panadapterSelection = "";
++function setPanadapterStatus(text, visible) {
++  panadapterStatus.hidden = !visible;
++  if (panadapterStatus.textContent !== text) panadapterStatus.textContent = text;
++}
++function queuePanadapter(forceOff = false) {
++  if (quitting) return;
++  const payload = {host: connectedHost,
++    enabled: !forceOff && window.SpotterLayout?.stationControls!==false && panadapter.checked && !!connectedHost && !!updated,
++    maxAge: Number(spotAge.value),
++    program: program.value, band: band.value, bands: program.value === "DX" ? [...dxBands] : [],
++    continent: continent.value, mode: mode.value, modes: program.value === "DX" ? [...dxModes] : [],
++    search: program.value === "DX" ? dxSearch.value.trim().toUpperCase() : "",
++  };
++  const visible = !forceOff && panadapter.checked && !!connectedHost && window.SpotterLayout?.stationControls!==false;
++  const selection = JSON.stringify(payload);
++  if (!visible) setPanadapterStatus("", false);
++  else if (!updated) setPanadapterStatus("Waiting for fresh spots…", true);
++  else if (selection !== panadapterSelection) setPanadapterStatus("Sending spots…", true);
++  panadapterSelection = selection;
++  return spotSync.update(payload);
++}
++panadapter.addEventListener("change", () => queuePanadapter());
++spotAge.addEventListener("change", () => {
++  try { localStorage.setItem("radioDeskCommonSpotAge", spotAge.value); } catch { /* Optional. */ }
++  draw();
++  queuePanadapter();
++});
++window.addEventListener("radiodesk-station-controls", () => queuePanadapter());
++// Heartbeat also displays worker progress between feed refreshes. If the tab
++// closes or stops heartbeating, the server lease actively removes our spots.
++setInterval(() => {
++  if (quitting) return;
++  if (Date.now() > nextSpotExpiry) draw();
++  if (connectedHost) queuePanadapter();
++}, 5000);
+ 
+ function canReadQsoRadio() {
+   return window.SpotterLayout?.stationControls!==false && !!connectedHost && !!slice.value && !busy && !quitting;
+@@ -697,6 +721,7 @@
+ 
+ let radioGeneration = 0;
+ function clearRadio() {
++  queuePanadapter(true);
+   radioGeneration += 1;
+   dspResult = null;
+   dspLastAction = "";
+@@ -856,13 +881,14 @@
+     selectedDX = "";
+     spots = [];
+     updated = feedError = received = null;
++    queuePanadapter();
+     byId("feed-dot").className = "dot";
+     byId("feed-status").textContent = "Loading spots…";
+     draw();
+     refresh();
+     return;
+   }
+-  if(dx && dxSpotRequest()!==dxQueryKey){spots=[];updated=null;draw();refresh();return;}
++  if(dx && dxSpotRequest()!==dxQueryKey){spots=[];updated=null;queuePanadapter();draw();refresh();return;}
+   draw();
+   queuePanadapter();
+ }
+--- a/windows/index.html
++++ b/windows/index.html
+@@ -13,6 +13,8 @@
+   <link rel="stylesheet" href="/workspace.css">
+   <script src="/leaflet.js" defer></script>
+   <script src="/activation-map.js" defer></script>
++  <script src="/spot-selection.js" defer></script>
++  <script src="/spot-sync.js" defer></script>
+   <script src="/app.js" defer></script>
+   <script src="/qso-form.js" defer></script>
+   <script src="/radio-meters.js" defer></script>
+@@ -299,7 +301,13 @@
+           <input id="dx-search" type="search" autocomplete="off" spellcheck="false">
+         </label>
+         <button type="button" id="reset" class="quiet" hidden>Clear filters</button>
+-        <label class="panadapter-option" for="panadapter"><input id="panadapter" type="checkbox" disabled> Show spots in SmartSDR and Maestro</label>
++        <div class="spot-display-controls">
++          <label class="panadapter-option" for="panadapter"><input id="panadapter" type="checkbox" disabled> Show spots in SmartSDR and Maestro</label>
++          <label class="spot-age-label" for="spot-age">Spot age
++            <select id="spot-age" aria-describedby="spot-age-help"><option value="900">15 min</option><option value="1800" selected>30 min</option><option value="2700">45 min</option><option value="3600">60 min</option></select>
++          </label>
++          <span id="spot-age-help" hidden>Maximum report age in the app list, map, SmartSDR and Maestro. Newest report per callsign, band and mode is shown.</span>
++        </div>
+       </div>
+       <details class="spot-log-options">
+         <summary>Log QSO options</summary>
+@@ -320,7 +328,6 @@
+       </details>
+       <div class="spot-action-status">
+         <span id="selection-status" role="status"></span>
+-        <span id="panadapter-status" role="status"></span>
+         <button id="copy-reference" type="button" class="quiet" hidden></button>
+         <span id="copy-reference-status" role="status"></span>
+       </div>
+@@ -350,7 +357,7 @@
+         <a id="dx-log-link" href="#dx-log">Log settings</a>
+       </div>
+       <div class="table-info">
+-        <span id="count" aria-live="polite">Loading spots…</span>
++        <span class="spot-summary"><span id="count" aria-live="polite">Loading spots…</span><span id="panadapter-status" role="status" hidden></span></span>
+         <span id="table-hint" class="hint">Click a frequency to tune the radio.</span>
+       </div>
+       <div id="spot-table" class="table-wrap" tabindex="0" aria-label="Spot list">
+@@ -408,7 +415,7 @@
+     <div id="workspace-grid" class="grid-stack workspace-grid" hidden></div>
+     <div id="workspace-hidden" hidden></div>
+     <p id="workspace-empty" hidden>All panels are hidden. Open Layout to show a panel.</p>
+-    <footer><span>Parks on the Air® · WWFF, SOTA and DX via <a href="https://spothole.app/" target="_blank" rel="noopener">Spothole</a></span><span>v2.1 · build 73</span></footer>
++    <footer><span>Parks on the Air® · WWFF, SOTA and DX via <a href="https://spothole.app/" target="_blank" rel="noopener">Spothole</a></span><span>v2.1 · build 81</span></footer>
+   </main>
+ </body>
+ </html>
+--- a/windows/launch.py
++++ b/windows/launch.py
+@@ -1,4 +1,4 @@
+-"""Start the local SM6YEC Spotter server from Windows Explorer."""
++"""Start the local SM6YEC RadioDesk server from Windows Explorer."""
+ 
+ import json
+ import socket
+@@ -6,6 +6,8 @@
+ import time
+ from urllib.request import ProxyHandler, build_opener
+ import webbrowser
++
++from spotter import APP_BUILD
+ 
+ PORT = 8768
+ ORIGIN = f"http://127.0.0.1:{PORT}"
+@@ -20,7 +22,7 @@
+             if health.get("app") not in (HEALTH["app"], "SM6YEC RadioDesk"):
+                 return False
+         with requests.open(ORIGIN + "/api/version", timeout=0.4) as response:
+-            if response.read(128).decode().strip() != "76":
++            if response.read(128).decode().strip() != APP_BUILD:
+                 raise RuntimeError("Another RadioDesk or Spotter version is running. Quit it using its Quit button, then open RadioDesk 2.1 again.")
+         return True
+     except (OSError, ValueError):
+--- a/windows/spot-selection.js
++++ b/windows/spot-selection.js
+@@ -0,0 +1,16 @@
++/* Keep this policy aligned with spot_selection.py. It runs after normal filters. */
++(function (root) {
++  'use strict';
++  root.RadioDeskSpotSelection = function (spots, maxAge = 1800, now = Date.now()/1000) {
++    if (![900, 1800, 2700, 3600].includes(maxAge)) throw new Error('Invalid spot age.');
++    const latest = new Map();
++    for (const spot of spots) {
++      const stamp = spot.time;
++      if (typeof stamp !== 'number' || !Number.isFinite(stamp) || stamp < now-maxAge || stamp > now+300) continue;
++      const key = JSON.stringify(['call','band','mode'].map(field => String(spot[field] || '').trim().toUpperCase()));
++      const previous = latest.get(key);
++      if (!previous || stamp >= previous.time) latest.set(key, spot);
++    }
++    return [...latest.values()];
++  };
++})(typeof window === 'undefined' ? globalThis : window);
+--- a/windows/spot-sync.js
++++ b/windows/spot-sync.js
+@@ -0,0 +1,30 @@
++/* One in-flight request, latest intent wins. A late reply cannot repaint a
++ * newer view, and an off request is never lost behind an earlier on request. */
++(function (root) {
++  'use strict';
++  root.createRadioDeskSpotSync = function ({request, status}) {
++    let desired, version = 0, running = null, lastHost = '';
++    function update(payload) {
++      if (payload.host) lastHost = payload.host;
++      desired = {...payload, host: payload.host || lastHost};
++      version++;
++      if (!running) running = Promise.resolve().then(drain).finally(() => { running = null; });
++      return running;
++    }
++    async function drain() {
++      let sent = -1;
++      while (sent !== version) {
++        sent = version;
++        const body = {...desired};
++        if (!body.host) continue;
++        try {
++          const result = await request(body);
++          if (sent === version) status(result, body);
++        } catch (error) {
++          if (sent === version) status({error: error.message}, body);
++        }
++      }
++    }
++    return {update};
++  };
++})(typeof window === 'undefined' ? globalThis : window);
+--- a/windows/spot_publisher.py
++++ b/windows/spot_publisher.py
+@@ -0,0 +1,304 @@
++"""Paced, asynchronous FlexRadio spot reconciliation, shared by Mac and Windows.
++
++Only this worker owns the spot TCP session. It never acquires the radio-control
++lock. Failed/ambiguous adds reserve capacity until their acknowledged index is
++recovered or their finite radio lifetime has elapsed. No global clear is used.
++"""
++import logging
++import re
++import secrets
++import threading
++import time
++from spot_selection import SPOT_AGES, DEFAULT_AGE, select_spots
++
++LIFETIME = 600
++BATCH = 10
++INTERVAL = 5.0
++PACE = 0.1
++LEASE = 30.0
++LOG = logging.getLogger(__name__)
++
++
++def spot_key(fields):
++    try:
++        return fields['callsign'].upper(), round(float(fields['rx_freq'])*1000000)
++    except (KeyError, ValueError, OverflowError, TypeError):
++        return None
++
++
++class SpotPublisher:
++    def __init__(self, connect, feed, command, rejected, *, interval=INTERVAL, pace=PACE):
++        self.connect, self.feed, self.command, self.rejected = connect, feed, command, rejected
++        self.interval, self.pace = interval, pace
++        self.source = 'RadioDesk-' + secrets.token_hex(8)
++        self.condition = threading.Condition()
++        self.revision = 0
++        self.target = None
++        self.filters = {}
++        self.lifetimes = {}
++        self.lease = 0
++        self.radio = None
++        self.host = None
++        self.owned = {}  # key -> acknowledged index, fingerprint, last renewal
++        self.uncertain_until = 0
++        self.error = ''
++        self.desired_count = 0
++        self.count = 0
++        self.pending = False
++        self.stopping = False
++        self.shutdown_deadline = float('inf')
++        self.thread = threading.Thread(target=self._run, name='RadioDesk-spots', daemon=True)
++        self.thread.start()
++
++    def configure(self, host, payload):
++        enabled = payload.get('enabled', True)
++        max_age = payload.get('maxAge', DEFAULT_AGE)
++        if type(enabled) is not bool or type(max_age) is not int or max_age not in SPOT_AGES:
++            raise ValueError('Invalid spot settings.')
++        filters = {k: payload.get(k) for k in ('program', 'band', 'bands', 'continent', 'mode', 'modes', 'search')}
++        filters['maxAge'] = max_age
++        for key in ('bands', 'modes'):
++            if filters[key] is None: filters[key] = []
++        # Requests and worker share only a small in-memory snapshot, never I/O.
++        with self.condition:
++            target = host if enabled else None
++            if (target, filters) != (self.target, self.filters):
++                self.revision += 1
++                self.target, self.filters = target, filters
++                self.pending = True
++            self.lease = time.monotonic() + LEASE
++            self.condition.notify_all()
++            return self._status()
++
++    def disable(self):
++        with self.condition:
++            self.target = None
++            self.revision += 1
++            self.pending = True
++            self.condition.notify_all()
++
++    def _status(self):
++        return {'count': self.count, 'desired': self.desired_count,
++                'maxAge': self.filters.get('maxAge', DEFAULT_AGE),
++                'pending': self.pending, 'error': self.error,
++                'enabled': self.target is not None, 'revision': self.revision}
++
++    def snapshot(self):
++        with self.condition:
++            return self._status()
++
++    def close(self, timeout=4):
++        # Best effort active removal on app quit, with a bounded shutdown. The
++        # worker continues cleanup if the socket is slow; finite lifetime is the
++        # fallback after process exit or a lost network connection.
++        with self.condition:
++            self.shutdown_deadline = time.monotonic() + timeout
++            self.stopping = True
++            self.target = None
++            self.revision += 1
++            self.condition.notify_all()
++        self.thread.join(timeout)
++
++    def _current(self, revision):
++        with self.condition:
++            return self.revision == revision
++
++    def _open(self):
++        if self.radio and (self.radio.closed or self.radio.failure):
++            self.radio.close()
++            self.radio = None
++        if self.radio is None:
++            self.radio = self.connect(self.host)
++            self.radio.command('sub spot all')
++            # Status replay precedes the command response on current firmware;
++            # a quiet window also accommodates status streamed just after it.
++            self.radio.wait_spot_snapshot()
++
++    def _inventory(self):
++        return self.radio.spot_snapshot()
++
++    @staticmethod
++    def lifetime_for(count):
++        cycles = (count+BATCH-1)//BATCH
++        return max(LIFETIME, int(cycles*(INTERVAL+BATCH*PACE)*3+60))
++
++    def _wire(self, command, lifetime):
++        return (command.replace('timestamp=0 ', 'timestamp=%d ' % int(time.time()))
++                .replace('source=RadioDesk', 'source='+self.source)
++                .replace('lifetime_seconds=%d ' % LIFETIME, 'lifetime_seconds=%d ' % lifetime))
++
++    def _remove(self, index):
++        # Recheck source immediately before *every* destructive command. If
++        # another client replaced a spot, relinquish it without touching it.
++        fields = self.radio.spot_at(index)
++        if fields is None or fields.get('source') != self.source:
++            return
++        try:
++            self.radio.command('spot remove %d' % index)
++        except self.rejected as error:
++            if not re.search(r'code 500000bc\b', str(error), re.I):
++                raise
++
++    def _step(self):
++        with self.condition:
++            if self.target and time.monotonic() > self.lease:
++                self.target = None
++                self.revision += 1
++            revision, target, filters = self.revision, self.target, dict(self.filters)
++        now = time.monotonic()
++        # Finish cleaning the previous radio before sending anything to a new
++        # radio. This happens only on the spot thread, not the control thread.
++        switching = self.host is not None and self.host != target
++        if self.host is None:
++            self.host = target
++        if self.host is None:
++            self.count = self.desired_count = 0
++            self.pending = False
++            return
++        desired = {}
++        feed_error = ''
++        if not switching and target:
++            try:
++                for spot in select_spots(self.feed(filters), filters["maxAge"], now=time.time()):
++                    # Reject stale individual reports even if a feed refresh
++                    # itself is recent. Missing timestamps are not publishable.
++                    if filters.get('search') and str(filters['search']).upper() not in spot['call'].upper():
++                        continue
++                    stamp = spot.get('time')
++                    if not isinstance(stamp, (int, float)) or not time.time()-filters['maxAge'] <= stamp <= time.time()+300:
++                        continue
++                    wire = self.command(spot, 0)
++                    if wire:
++                        key = spot['call'].upper(), spot['hz']
++                        desired.setdefault(key, wire)
++            except Exception as error:
++                # Never retain an old filtered list when the feed is stale.
++                feed_error = str(error)
++        if not self._current(revision):
++            return
++        self.desired_count = len(desired)
++        self._open()
++        inventory = self._inventory()
++        foreign_keys = {spot_key(f) for f in inventory.values() if f.get('source') != self.source}
++        desired = {key: wire for key, wire in desired.items() if key not in foreign_keys}
++        self.desired_count = len(desired)
++        # A fixed 600-second lifetime cannot sustain a large list at the safe
++        # FILMFIX6 send rate. Reserve three complete sweeps plus a minute, so
++        # renewal does not crowd out initial delivery. Live stale removal still
++        # runs each cycle; only the crash/offline expiry fallback grows.
++        lifetime = self.lifetime_for(len(desired))
++        # Recover orphaned acknowledged/status-only adds by session source.
++        # In particular this recovers an add whose reply was lost.
++        ours = {i: f for i, f in inventory.items() if f.get('source') == self.source}
++        tracked = {record[0] for record in self.owned.values()}
++        orphaned = [i for i in ours if i not in tracked]
++        budget = BATCH
++        for index in orphaned:
++            if not self._current(revision) or budget == 0:
++                return
++            self._remove(index)
++            budget -= 1
++            if self.pace: time.sleep(self.pace)
++        # On an ambiguous add we cannot prove that replay contains everything.
++        # Reserve one slot and pause all new adds for its maximum lifetime.
++        uncertain = now < self.uncertain_until
++        if not uncertain:
++            self.uncertain_until = 0
++        for key, record in list(self.owned.items()):
++            index, fingerprint, sent_at = record
++            fields = self.radio.spot_at(index)
++            if fields is None or 'source' not in fields:
++                # A missing/delayed status is NOT evidence that an acknowledged
++                # add disappeared. Never free its capacity and flood duplicates.
++                if self.radio.spot_removed(index) or now-sent_at >= self.lifetimes.get(index, LIFETIME)+5:
++                    self.lifetimes.pop(index, None)
++                    del self.owned[key]
++                continue
++            if fields.get('source') != self.source:
++                self.lifetimes.pop(index, None)
++                del self.owned[key]
++                continue
++            if key not in desired:
++                if budget == 0 or not self._current(revision):
++                    break
++                self._remove(index)
++                self.lifetimes.pop(index, None)
++                del self.owned[key]
++                budget -= 1
++                if self.pace: time.sleep(self.pace)
++        # All obsolete markers are removed before new ones are added.
++        stale = any(key not in desired for key in self.owned) or bool(orphaned)
++        if not stale and not uncertain:
++            # Oldest acknowledged markers get renewal priority over new adds.
++            ordered = sorted(desired, key=lambda key: (key not in self.owned, self.owned.get(key, (0, 0, float('inf')))[2]))
++            for key in ordered:
++                wire = desired[key]
++                if budget == 0 or not self._current(revision):
++                    break
++                if self.radio.spot_conflict(key, self.source):
++                    continue  # never overwrite a spot owned by another program
++                record = self.owned.get(key)
++                if record:
++                    index, fingerprint, sent_at = record
++                    if fingerprint == wire and now-sent_at < self.lifetimes.get(index, LIFETIME)*0.9:
++                        continue
++                    if (self.radio.spot_at(index) or {}).get('source') != self.source:
++                        continue
++                    # Indexed update, not another add. Only changes or the
++                    # near-expiry lifetime renewal generate this command.
++                    update = wire.replace('spot add ', 'spot set %d ' % index, 1)
++                    self.radio.command(self._wire(update, lifetime))
++                    self.lifetimes[index] = lifetime
++                    self.owned[key] = (index, wire, time.monotonic())
++                else:
++                    self.uncertain_until = time.monotonic()+lifetime+5
++                    try:
++                        reply = self.radio.command(self._wire(wire, lifetime)).strip()
++                    except self.rejected:
++                        self.uncertain_until = 0  # explicit rejection cannot create a spot
++                        raise
++                    if not reply.isdecimal():
++                        raise ValueError('Unconfirmed radio spot index; additions paused for safety.')
++                    index = int(reply)
++                    # Add ACKs are not ownership proof if a competing client
++                    # changed the same index in the meantime.
++                    self.owned[key] = (index, wire, time.monotonic())
++                    self.lifetimes[index] = lifetime
++                    self.uncertain_until = 0
++                budget -= 1
++                if self.pace: time.sleep(self.pace)
++        self.count = len(self.owned)
++        self.pending = stale or uncertain or len(self.owned) < len(desired) or any(
++            record[1] != desired.get(key) or now-record[2] >= self.lifetimes.get(record[0], LIFETIME)*0.9
++            for key, record in self.owned.items())
++        self.error = feed_error or ('Unconfirmed spot add; waiting for its safe expiry.' if uncertain else '')
++        if switching and not self.owned and not orphaned and not uncertain:
++            self.radio.close()
++            self.radio, self.host = None, None
++            self.count = 0
++            self.pending = target is not None
++
++    def _run(self):
++        next_run = 0
++        while True:
++            with self.condition:
++                if self.stopping and time.monotonic() >= self.shutdown_deadline:
++                    if self.radio: self.radio.close()
++                    return
++                delay = next_run-time.monotonic()
++                if delay > 0:
++                    self.condition.wait(min(delay, max(0, self.shutdown_deadline-time.monotonic())))
++                    continue
++            try:
++                self._step()
++            except Exception as error:
++                self.error = str(error)
++                self.pending = True
++                LOG.warning('Spot sync on %s: %s', self.host, error)
++                if self.radio:
++                    self.radio.close()
++                    self.radio = None
++            with self.condition:
++                if self.stopping and self.host is None:
++                    return
++            next_run = time.monotonic()+self.interval
+--- a/windows/spot_selection.py
++++ b/windows/spot_selection.py
+@@ -0,0 +1,24 @@
++"""Shared selection policy: report age and newest call/band/mode report."""
++import math
++import time
++
++SPOT_AGES = (900, 1800, 2700, 3600)
++DEFAULT_AGE = 1800
++
++
++def select_spots(spots, max_age=DEFAULT_AGE, now=None):
++    if type(max_age) is not int or max_age not in SPOT_AGES:
++        raise ValueError('Invalid spot age.')
++    now = time.time() if now is None else now
++    latest = {}
++    for spot in spots:
++        stamp = spot.get('time')
++        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp):
++            continue
++        if not now-max_age <= stamp <= now+300:
++            continue
++        key = tuple(str(spot.get(field) or '').strip().upper() for field in ('call', 'band', 'mode'))
++        previous = latest.get(key)
++        if previous is None or stamp >= previous['time']:
++            latest[key] = spot
++    return list(latest.values())
+--- a/windows/spotter.py
++++ b/windows/spotter.py
+@@ -23,6 +23,7 @@
+ from log_history import LogError, dxcc_id, history_log_path, mode_group, read_band_history
+ from urllib.request import Request, urlopen
+ import webbrowser
++from spot_publisher import SpotPublisher, spot_key
+ import uuid
+ from radio_meters import RadioMeters
+ from propagation import PropagationFeed
+@@ -30,10 +31,10 @@
+ from qso_logger import QsoError, build_qso, log4om_lookup, send_qso
+ 
+ ROOT = Path(__file__).resolve().parent
+-APP_BUILD = "76"
++APP_BUILD = "81"
+ POTA_URL = "https://api.pota.app/spot/activator"
+ POLL_SECONDS = 60
+-PANADAPTER_LIFETIME = 120
++PANADAPTER_LIFETIME = 600
+ # Radio slice status uses display names, while several setter commands use
+ # algorithm names. They are intentionally separate (SmartSDR TCPIP slice API).
+ DSP_COMMANDS = {"nb": "nb", "nr": "nr", "anf": "anf", "nrf": "nrf",
+@@ -518,7 +519,7 @@
+     program = spot["program"]
+     details = " ".join(part for part in (program, spot["reference"], spot["mode"]) if part and part != "–")
+     comment = re.sub(r"[^A-Za-z0-9 /.-]", "", details).replace(" ", "\x7f")
+-    return (f"spot add rx_freq={mhz} callsign={callsign} source={program}-Spotter "
++    return (f"spot add rx_freq={mhz} callsign={callsign} source=RadioDesk "
+             f"color=#FF{SPOT_COLORS[program]} timestamp={timestamp} lifetime_seconds={PANADAPTER_LIFETIME} "
+             f"trigger_action=tune comment={comment}")
+ 
+@@ -527,6 +528,10 @@
+     def __init__(self, host, port):
+         self.socket = socket.create_connection((host, port), timeout=3)
+         self.socket.settimeout(0.25)
++        self.spot_states = {}
++        self.spot_keys = {}
++        self.removed_spots = {}
++        self.spot_revision = 0
+         self.sequence = 0
+         self.states = {}
+         self.band_frequencies = {}
+@@ -623,6 +628,27 @@
+                         fields = {k:v.strip('"') for k,v in fields.items()}
+                         if fields:
+                             self.clients.setdefault(handle, {}).update(fields)
++            elif line.startswith("S") and "|spot " in line:
++                match = re.match(r"(\d+)\s+(.*)", line.split("|spot ", 1)[1])
++                if match:
++                    index, detail = int(match[1]), match[2]
++                    old_key = spot_key(self.spot_states.get(index, {}))
++                    if old_key in self.spot_keys:
++                        self.spot_keys[old_key].discard(index)
++                        if not self.spot_keys[old_key]: del self.spot_keys[old_key]
++                    if detail.strip() == "removed":
++                        self.spot_states.pop(index, None)
++                        self.removed_spots[index] = None
++                        if len(self.removed_spots) > 4096:
++                            self.removed_spots.pop(next(iter(self.removed_spots)))
++                    elif not detail.startswith("triggered"):
++                        fields = dict(re.findall(r"(\w+)=([^ ]*)", detail))
++                        self.spot_states.setdefault(index, {}).update(fields)
++                        self.removed_spots.pop(index, None)
++                    key = spot_key(self.spot_states.get(index, {}))
++                    if key is not None: self.spot_keys.setdefault(key, set()).add(index)
++                    self.spot_revision += 1
++                    self.condition.notify_all()
+             elif line.startswith("S") and "|meter " in line:
+                 self.meters.accept_definitions(line.split("|meter ", 1)[1])
+             elif line.startswith("S") and "|interlock " in line:
+@@ -1051,6 +1077,35 @@
+                 with self.condition:
+                     self.responses.pop(seq, None)
+ 
++    def spot_snapshot(self):
++        with self.condition:
++            return {index: dict(fields) for index, fields in self.spot_states.items()}
++
++    def spot_at(self, index):
++        with self.condition:
++            fields = self.spot_states.get(index)
++            return dict(fields) if fields is not None else None
++
++    def spot_conflict(self, key, source):
++        with self.condition:
++            return any(self.spot_states.get(index, {}).get('source') != source
++                       for index in self.spot_keys.get(key, ()))
++
++    def spot_removed(self, index):
++        with self.condition:
++            return index in self.removed_spots
++
++    def wait_spot_snapshot(self):
++        deadline = time.monotonic() + 1
++        with self.condition:
++            while True:
++                revision = self.spot_revision
++                self.condition.wait(0.15)
++                if self.closed or self.failure:
++                    raise ConnectionError("Spot connection closed during inventory replay.")
++                if revision == self.spot_revision or time.monotonic() >= deadline:
++                    return
++
+     def slices(self):
+         if not self.subscribed:
+             self.command("sub slice all")
+@@ -1097,14 +1152,19 @@
+         self.qrz = QrzSession()
+         self.feed = SpotFeed()
+         self.propagation = PropagationFeed()
++        self.spot_publisher = SpotPublisher(
++            lambda host: FlexConnection(host, self.radio_port),
++            self.feed.panadapter_spots, panadapter_command, AppError)
+ 
+     def close_radio(self):
++        self.spot_publisher.disable()
+         if self.radio is not None:
+             self.radio.close()
+             self.radio = None
+             self.radio_host = None
+ 
+     def server_close(self):
++        self.spot_publisher.close()
+         self.propagation.close()
+         with self.radio_lock:
+             self.close_radio()
+@@ -1114,6 +1174,8 @@
+ class Handler(BaseHTTPRequestHandler):
+     STATIC = {
+         "/": ("index.html", "text/html; charset=utf-8"),
++        "/spot-selection.js": ("spot-selection.js", "text/javascript; charset=utf-8"),
++        "/spot-sync.js": ("spot-sync.js", "text/javascript; charset=utf-8"),
+         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+         "/radio-meters.js": ("radio-meters.js", "text/javascript; charset=utf-8"),
+         "/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+@@ -1287,16 +1349,16 @@
+         result["path"] = str(normalized)
+         return result
+ 
+-    def publish_panadapter(self, radio, filters):
+-        spots = self.server.feed.panadapter_spots(filters)
+-        timestamp = int(time.time())
+-        commands = [command for spot in spots if (command := panadapter_command(spot, timestamp))]
+-        for command in commands:
+-            radio.command(command)
+-        return {"count": len(commands)}
++    def publish_panadapter(self, host, payload):
++        if payload.get("enabled", True) and (self.server.radio is None or self.server.radio_host != host):
++            raise AppError("Connect to FlexRadio before enabling spots.")
++        return self.server.spot_publisher.configure(host, payload)
+ 
+     def radio_request(self, host, payload):
+         server = self.server
++        # No radio-control lock or socket I/O on the spot request path.
++        if self.path == "/api/panadapter":
++            return self.publish_panadapter(host, payload)
+         with server.radio_lock:
+             if self.path == "/api/radio" and payload.get("connect") is True and server.radio_host != host:
+                 server.close_radio()
+@@ -1321,8 +1383,6 @@
+                     if payload.get("action") == "play":
+                         server.radio.follow_selected_client(payload.get("slice"))
+                     return server.radio.dvk(payload.get("action"), payload.get("id"))
+-                if self.path == "/api/panadapter":
+-                    return self.publish_panadapter(server.radio, payload)
+                 slices = server.radio.slices()
+                 if self.path == "/api/radio":
+                     return {"slices": slices}
+@@ -1370,7 +1430,7 @@
+     parser.add_argument("--no-browser", action="store_true")
+     options = parser.parse_args()
+     with SpotterServer(options.port, options.radio_port) as server:
+-        print(f"SM6YEC RadioDesk: {server.origin}", flush=True)
++        print(f"SM6YEC RadioDesk 2.1: {server.origin}", flush=True)
+         print("Use Quit SM6YEC RadioDesk or press Ctrl+C to exit.", flush=True)
+         if not options.no_browser:
+             threading.Timer(0.3, webbrowser.open, args=(server.origin,)).start()
+--- a/windows/style.css
++++ b/windows/style.css
+@@ -489,3 +489,8 @@
+ 
+ .logger-ports { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
+ .logger-ports label { max-width:180px; }
++
++/* Keep radio transfer state beside the existing spot count, at the same size. */
++.spot-summary { min-width:0; overflow-wrap:anywhere; }
++.spot-summary #panadapter-status { font:inherit; color:inherit; }
++.spot-summary #panadapter-status:not([hidden])::before { content:" · "; }
+--- a/windows/workspace.css
++++ b/windows/workspace.css
+@@ -303,3 +303,9 @@
+ .workspace-standalone #qso-radio, .workspace-standalone #qso-radio-status { display:none; }
+ #selection-status { display:block; font-size:.76rem; color:var(--muted); }
+ #selection-status:empty { display:none; }
++
++/* Shared report-age control stays visible with station controls off. */
++.spot-display-controls { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 12px; }
++.workspace-spots .tools .spot-age-label { display:flex; align-items:center; flex-direction:row; white-space:nowrap; }
++.workspace-spots .tools #spot-age { width:auto; min-height:24px; padding:2px 6px; }
++
+--- a/windows/workspace.js
++++ b/windows/workspace.js
+@@ -259,6 +259,7 @@
+     restoreMaximize();save();stationControls=enabled;states=normalize(layouts[layoutSlot()]);
+     if(!enabled)for(const id of ["radio","dvk","filters"])stateFor(id).hidden=true;
+     renderAll();adjustColumns();syncStationControls();save();draw();
++    window.dispatchEvent(new Event("radiodesk-station-controls"));
+   }
+   byId("layout-station-controls").addEventListener("change",()=>setStationControls(byId("layout-station-controls").value==="on"));
+   byId("layout-station-toggle").addEventListener("click",()=>setStationControls(!stationControls));

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="spotter-token" content="__SESSION_TOKEN__">
+  <title>SM6YEC RadioDesk | SM6YEC ON AIR</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/leaflet.css">
+  <link rel="stylesheet" href="/activation-map.css">
+  <link rel="stylesheet" href="/gridstack.min.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <script src="/leaflet.js" defer></script>
+  <script src="/activation-map.js" defer></script>
+  <script src="/spot-selection.js" defer></script>
+  <script src="/spot-sync.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/qso-form.js" defer></script>
+  <script src="/radio-meters.js" defer></script>
+  <script src="/radio-bands.js" defer></script>
+  <script src="/radio-filter.js" defer></script>
+  <script src="/radio-mode.js" defer></script>
+  <script src="/propagation-model.js" defer></script>
+  <script src="/propagation.js" defer></script>
+  <script src="/gridstack-all.js" defer></script>
+  <script src="/workspace.js" defer></script>
+</head>
+<body>
+  <header class="top"><div class="wrap masthead">
+    <div class="brand">
+      <img src="/logo.png" alt="" width="52" height="52">
+      <div>
+        <span class="brand-name">SM6YEC ON AIR</span><br>
+        <small><a href="https://www.sm6yec.se" target="_blank" rel="noopener">sm6yec.se</a></small>
+      </div>
+    </div>
+    <nav class="top-actions" aria-label="App controls">
+      <button id="quit" class="quiet">Quit SM6YEC RadioDesk</button>
+    </nav>
+  </div></header>
+  <main class="wrap">
+    <section class="intro">
+      <div>
+        <h1>SM6YEC RadioDesk</h1>
+        <p>Your companion for DX and park hunting</p>
+        <div class="feed"><span id="feed-dot" class="dot"></span><span id="feed-status" role="status">Loading spots…</span></div>
+      </div>
+      <aside class="propagation" aria-label="HF propagation forecast">
+        <div class="propagation-indices">
+          <span>SFI <b id="prop-sfi">—</b></span><span>A <b id="prop-a">—</b></span><span>K <b id="prop-k">—</b></span>
+          <span id="prop-muf-label" title="Regional MUF(3000) reference">MUF <b id="prop-muf">—</b> <small id="prop-station">MHz · Set your locator</small></span>
+        </div>
+        <p class="propagation-note" id="prop-station-info" role="status">Set your locator or choose a MUF station.</p>
+        <details id="prop-settings">
+          <summary>Location &amp; MUF station</summary>
+          <form id="prop-location-form">
+            <label>Your locator<input id="prop-grid" placeholder="e.g. JO67AJ" maxlength="8" autocomplete="off" spellcheck="false"></label>
+            <label>MUF station<select id="prop-station-choice"><option value="auto">Auto · nearest usable station</option></select></label>
+            <button type="submit" class="quiet">Save</button>
+          </form>
+          <p id="prop-location-status" class="propagation-note" role="status"></p>
+          <p class="propagation-note">Auto uses fresh measurements with confidence ≥ 50 within 2,000 km. Manual selection stays on your chosen station.</p>
+        </details>
+        <p class="propagation-note prop-forecast-label">General HF band outlook · not a station-specific path prediction</p>
+        <table class="propagation-bands" aria-label="General HF day and night forecast">
+          <thead><tr><th scope="col">Band</th><th scope="col">Day</th><th scope="col">Night</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">80–40m</th><td id="prop-0-day">—</td><td id="prop-0-night">—</td></tr>
+            <tr><th scope="row">30–20m</th><td id="prop-1-day">—</td><td id="prop-1-night">—</td></tr>
+            <tr><th scope="row">17–15m</th><td id="prop-2-day">—</td><td id="prop-2-night">—</td></tr>
+            <tr><th scope="row">12–10m</th><td id="prop-3-day">—</td><td id="prop-3-night">—</td></tr>
+          </tbody>
+        </table>
+        <div class="propagation-note" id="prop-status">Loading propagation…</div>
+        <div class="propagation-credit">General forecast · <a href="https://www.hamqsl.com/solar.html" target="_blank" rel="noopener">N0NBH / HAMQSL</a> (<a href="https://www.swpc.noaa.gov/" target="_blank" rel="noopener">NOAA</a> / <a href="https://www.spaceweather.gc.ca/" target="_blank" rel="noopener">Canada</a>) · <a href="https://prop.kc2g.com/about/" target="_blank" rel="noopener">MUF: KC2G / GIRO</a></div>
+      </aside>
+    </section>
+    <details id="radio-connection-panel" class="surface radio-connection" open>
+      <summary class="radio-connection-summary"><strong>Connection</strong></summary>
+    <form id="radio-form" class="radio">
+      <div class="radio-heading">
+        <p id="radio-status" role="status">Connect to tune the radio from a spot.</p>
+        <button type="button" id="radio-diagnostics" class="quiet">Save radio diagnostics</button>
+      </div>
+      <label for="host">Radio IP address
+        <input id="host" type="text" placeholder="192.168.1.42" autocomplete="off" spellcheck="false" required>
+      </label>
+      <button id="connect" type="submit">Connect</button>
+      <label for="slice">Receiver slice
+        <select id="slice" disabled><option value="">Connect first</option></select>
+      </label>
+    </form>
+    </details>
+    <details id="radio-tools-panel" class="surface radio-tools" open>
+      <summary class="radio-tools-summary"><strong>Radio controls &amp; meters</strong></summary>
+      <div class="radio-control-row radio-band-row" aria-label="Radio band selection"><strong>Band</strong>
+        <button id="radio-band-160" type="button" data-band="160 m" aria-pressed="false" disabled>160</button>
+        <button id="radio-band-80" type="button" data-band="80 m" aria-pressed="false" disabled>80</button>
+        <button id="radio-band-60" type="button" data-band="60 m" aria-pressed="false" disabled>60</button>
+        <button id="radio-band-40" type="button" data-band="40 m" aria-pressed="false" disabled>40</button>
+        <button id="radio-band-30" type="button" data-band="30 m" aria-pressed="false" disabled>30</button>
+        <button id="radio-band-20" type="button" data-band="20 m" aria-pressed="false" disabled>20</button>
+        <button id="radio-band-17" type="button" data-band="17 m" aria-pressed="false" disabled>17</button>
+        <button id="radio-band-15" type="button" data-band="15 m" aria-pressed="false" disabled>15</button>
+        <button id="radio-band-12" type="button" data-band="12 m" aria-pressed="false" disabled>12</button>
+        <button id="radio-band-10" type="button" data-band="10 m" aria-pressed="false" disabled>10</button>
+        <button id="radio-band-6" type="button" data-band="6 m" aria-pressed="false" disabled>6</button>
+        <span class="radio-band-unit">m</span>
+        <label class="radio-width-label" for="radio-mode">Mode</label>
+        <select id="radio-mode" aria-label="Receiver mode" disabled>
+          <option value="" disabled>—</option>
+          <option value="LSB">LSB</option><option value="USB">USB</option>
+          <option value="AM">AM</option><option value="CW">CW</option>
+          <option value="DIGL">DIGL</option><option value="DIGU">DIGU</option>
+          <option value="FM">FM</option>
+        </select>
+        <label class="radio-width-label" for="radio-filter-width">Filter</label>
+        <select id="radio-filter-width" aria-label="Receiver filter bandwidth" disabled>
+          <option value="">— kHz</option>
+          <option value="1800">1.8 kHz</option><option value="2100">2.1 kHz</option>
+          <option value="2400">2.4 kHz</option><option value="2700">2.7 kHz</option>
+          <option value="2900">2.9 kHz</option><option value="3300">3.3 kHz</option>
+        </select>
+      </div>
+      <span id="radio-mode-status" role="status" hidden></span>
+      <span id="radio-filter-status" role="status" hidden></span>
+      <span id="radio-band-status" role="status" hidden></span>
+      <div class="digital-meter-header"><strong>Radio meters</strong><span id="meter-state">Disconnected</span></div>
+      <div class="digital-meter-row" aria-label="Radio meters">
+        <div class="radio-meter" id="meter-signal">
+          <div class="radio-meter-heading"><label for="meter-signal-bar">S-meter</label><output id="meter-signal-value">—</output></div>
+          <progress id="meter-signal-bar" max="100" value="0" aria-label="S-meter"></progress>
+          <div class="meter-ruler ruler-signal" aria-hidden="true"><span class="ruler-mark pos-0_000 ruler-first"><i></i>S1</span><span class="ruler-mark pos-22_222"><i></i>5</span><span class="ruler-mark pos-44_444"><i></i>9</span><span class="ruler-mark pos-62_963 ruler-red"><i></i>+20</span><span class="ruler-mark pos-81_481 ruler-red"><i></i>+40</span><span class="ruler-mark pos-100_000 ruler-last ruler-red"><i></i>+60</span></div>
+        </div>
+        <div class="radio-meter" id="meter-power">
+          <div class="radio-meter-heading"><label for="meter-power-bar">Watt</label><output id="meter-power-value">—</output></div>
+          <progress id="meter-power-bar" max="100" value="0" aria-label="Watt"></progress>
+          <div class="meter-ruler ruler-power" aria-hidden="true"><span class="ruler-mark pos-0_000 ruler-first"><i></i>0</span><span class="ruler-mark pos-33_333"><i></i>40</span><span class="ruler-mark pos-66_667"><i></i>80</span><span class="ruler-mark pos-83_333 ruler-red"><i></i>100</span><span class="ruler-mark pos-100_000 ruler-last ruler-red"><i></i>120</span></div>
+        </div>
+        <div class="radio-meter" id="meter-swr">
+          <div class="radio-meter-heading"><label for="meter-swr-bar">SWR</label><output id="meter-swr-value">—</output></div>
+          <progress id="meter-swr-bar" max="100" value="0" aria-label="SWR"></progress>
+          <div class="meter-ruler ruler-swr" aria-hidden="true"><span class="ruler-mark pos-0_000 ruler-first"><i></i>1</span><span class="ruler-mark pos-25_000"><i></i>1.5</span><span class="ruler-mark pos-50_000"><i></i>2</span><span class="ruler-mark pos-75_000 ruler-red"><i></i>2.5</span><span class="ruler-mark pos-100_000 ruler-last ruler-red"><i></i>3</span></div>
+        </div>
+        <div class="radio-meter" id="meter-level">
+          <div class="radio-meter-heading"><label for="meter-level-bar">Mic Level</label><output id="meter-level-value">—</output></div>
+          <progress id="meter-level-bar" max="100" value="0" aria-label="Mic Level"></progress>
+          <div class="meter-ruler ruler-level" aria-hidden="true"><span class="ruler-mark pos-0_000 ruler-first"><i></i>−40</span><span class="ruler-mark pos-20_000"><i></i>−30</span><span class="ruler-mark pos-40_000"><i></i>−20</span><span class="ruler-mark pos-60_000"><i></i>−10</span><span class="ruler-mark pos-80_000 ruler-red"><i></i>0</span><span class="ruler-mark pos-100_000 ruler-last ruler-red"><i></i>+10 dB</span></div>
+        </div>
+        <div class="radio-meter" id="meter-compression">
+          <div class="radio-meter-heading"><label for="meter-compression-bar">Compression</label><output id="meter-compression-value">—</output></div>
+          <progress id="meter-compression-bar" max="100" value="0" aria-label="Compression"></progress>
+          <div class="meter-ruler ruler-compression" aria-hidden="true"><span class="ruler-mark pos--0_000 ruler-first"><i></i>25 dB</span><span class="ruler-mark pos-20_000"><i></i>20</span><span class="ruler-mark pos-40_000"><i></i>15</span><span class="ruler-mark pos-60_000"><i></i>10</span><span class="ruler-mark pos-80_000"><i></i>5</span><span class="ruler-mark pos-100_000 ruler-last"><i></i>0</span></div>
+        </div>
+      </div>
+      <small id="meter-status" hidden></small>
+      <div class="radio-controls-main">
+
+      <div class="radio-control-row"><strong>DVK playback</strong>
+        <div class="dvk-bank">
+          <button type="button" id="dvk-1" disabled>▶ DVK1</button>
+          <button type="button" id="dvk-2" disabled>▶ DVK2</button>
+          <button type="button" id="dvk-3" disabled>▶ DVK3</button>
+          <button type="button" id="dvk-4" disabled>▶ DVK4</button>
+          <button type="button" id="dvk-5" disabled>▶ DVK5</button>
+          <button type="button" id="dvk-6" disabled>▶ DVK6</button>
+          <button type="button" id="dvk-7" disabled>▶ DVK7</button>
+          <button type="button" id="dvk-8" disabled>▶ DVK8</button>
+          <button type="button" id="dvk-9" disabled>▶ DVK9</button>
+          <button type="button" id="dvk-10" disabled>▶ DVK10</button>
+          <button type="button" id="dvk-11" disabled>▶ DVK11</button>
+          <button type="button" id="dvk-12" disabled>▶ DVK12</button>
+        </div>
+      </div>
+      <span id="dvk-status" role="status" hidden></span>
+      <div class="radio-control-row"><strong>Filters</strong>
+        <button type="button" id="dsp-nb" aria-pressed="false" disabled>NB</button>
+        <button type="button" id="dsp-nr" aria-pressed="false" disabled>NR</button>
+        <button type="button" id="dsp-anf" aria-pressed="false" disabled>ANF</button>
+        <button type="button" id="dsp-nrf" aria-pressed="false" disabled>NRF</button>
+        <button type="button" id="dsp-nrl" aria-pressed="false" disabled>NRL</button>
+        <button type="button" id="dsp-nrs" aria-pressed="false" disabled>NRS</button>
+        <button type="button" id="dsp-rnn" aria-pressed="false" disabled>RNN</button>
+        <button type="button" id="dsp-anfl" aria-pressed="false" disabled>ANFL</button>
+        <button type="button" id="dsp-anft" aria-pressed="false" disabled>ANFT</button>
+      </div>
+      <span id="dsp-status" role="status" hidden></span>
+      </div>
+    </details>
+    <details id="qso-panel" class="surface">
+      <summary class="qso-heading-title"><strong id="qso-title">Log QSO</strong><time id="qso-clock"></time></summary>
+      <form id="qso-form" aria-labelledby="qso-title">
+        <div class="qso-heading">
+          <span id="qso-radio-status"></span>
+          <div class="qso-actions">
+            <button id="qrz-lookup" type="button" class="quiet">Look up on QRZ</button>
+            <button id="qso-radio" type="button" class="quiet">Read radio</button>
+            <button id="qso-reset" type="button" class="quiet">New QSO</button>
+            <button id="qso-submit" type="submit">Log QSO</button>
+          </div>
+        </div>
+        <div class="qso-content">
+        <div class="qso-layout">
+        <div class="qso-entry">
+        <div class="qso-fields qso-primary">
+          <label>Callsign<input name="call" required maxlength="24" spellcheck="false" autocomplete="off"></label>
+          <label>Frequency (MHz)<input name="frequency" required inputmode="decimal" maxlength="16" placeholder="14.250"></label>
+          <label>Mode<select name="mode" required>
+            <option value="">Choose mode</option>
+            <option>SSB</option><option>USB</option><option>LSB</option><option>CW</option>
+            <option>FM</option><option>AM</option><option>FT8</option><option>FT4</option>
+            <option>RTTY</option><option>JS8</option><option>PSK31</option>
+          </select></label>
+          <label>Band<input name="band" readonly tabindex="-1"></label>
+          <label>Program<select name="program"><option value="">None</option><option>POTA</option><option>WWFF</option><option>SOTA</option></select></label>
+          <label>Reference<input name="reference" maxlength="24" spellcheck="false" autocomplete="off"></label>
+          <label>RST sent<input name="sent" maxlength="12" placeholder="59"></label>
+          <label>RST received<input name="received" maxlength="12" placeholder="57"></label>
+        </div>
+        <details class="qso-extra">
+          <summary>Time, power and station details</summary>
+          <p class="qso-default-note">Power and both RST fields keep the last values you enter.</p>
+          <div class="qso-fields">
+          <label class="qso-time">Start (UTC)<input type="datetime-local" name="start" required step="1"></label>
+          <label class="qso-time">End (UTC)<input type="datetime-local" name="end" step="1"></label>
+          <label>Power (W)<input name="power" inputmode="decimal" maxlength="12"></label>
+          <label>Name<input name="name" maxlength="60" autocomplete="off"></label>
+          <label>QTH<input name="qth" maxlength="100" autocomplete="off"></label>
+          <label>Grid locator<input name="grid" maxlength="8" spellcheck="false" autocomplete="off"></label>
+          <label class="qso-notes">QSO comments<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+          </div>
+        </details>
+        </div>
+        <aside id="qrz-profile" aria-label="QRZ.com profile" hidden>
+          <details id="qrz-photo-panel" open hidden>
+            <summary>Profile photo</summary>
+            <img id="qrz-profile-photo" alt="Station profile image from QRZ.com" referrerpolicy="no-referrer" hidden>
+          </details>
+          <span id="qrz-photo-status"></span>
+          <a id="qrz-profile-link" target="_blank" rel="noopener noreferrer"><span id="qrz-profile-call"></span> on QRZ.com ↗</a>
+        </aside>
+        </div>
+        </div>
+        <p id="qrz-result" class="qrz-status" role="status"></p>
+        <p id="qso-status" role="status"></p>
+        <button id="qso-resend" type="button" class="quiet" hidden>Resend if QSO is missing</button>
+      </form>
+      <details id="qrz-settings" class="qso-extra">
+        <summary>QRZ.com account</summary>
+        <form id="qrz-form">
+          <div class="qso-fields">
+            <label>Username<input id="qrz-user" autocomplete="username" maxlength="80"></label>
+            <label>Password<input id="qrz-password" type="password" autocomplete="current-password" maxlength="256"></label>
+          </div>
+          <label class="qrz-remember"><input id="qrz-remember" type="checkbox" checked> Remember login</label>
+          <div class="qso-actions">
+            <button id="qrz-connect" type="submit" class="quiet">Connect to QRZ.com</button>
+            <button id="qrz-disconnect" type="button" class="quiet" hidden>Sign out and forget</button>
+          </div>
+          <p id="qrz-status" class="qrz-status" role="status">Sign in for callsign lookups. Full details require QRZ XML Data access.</p>
+        </form>
+      </details>
+    </details>
+    <section class="surface spots" aria-label="Radio spots">
+      <div class="tools">
+        <label for="program">Program
+          <select id="program">
+            <option value="">All activations</option>
+            <option>POTA</option>
+            <option>WWFF</option>
+            <option>SOTA</option>
+            <option value="DX">DX spots</option>
+          </select>
+        </label>
+        <label for="band" id="single-band-control">Band<select id="band"><option value="">All bands</option></select></label>
+        <details id="dx-band-picker" class="dx-filter-picker" hidden>
+          <summary id="dx-band-summary"><span class="dx-filter-caption">Bands</span><span id="dx-band-value" class="dx-filter-value">All bands</span></summary>
+          <div class="dx-filter-menu">
+            <div id="dx-band-choices" class="dx-filter-choices" role="group" aria-label="Bands"></div>
+            <button id="dx-band-all" type="button" class="quiet">Show all bands</button>
+          </div>
+        </details>
+        <label for="continent">Continent
+          <select id="continent">
+            <option value="">All continents</option>
+            <option>Europe</option><option>Asia</option><option>Africa</option>
+            <option>North America</option><option>South America</option><option>Oceania</option>
+            <option>Antarctica</option><option>Unknown</option>
+          </select>
+        </label>
+        <label for="mode" id="single-mode-control">Mode<select id="mode"><option value="">All modes</option></select></label>
+        <details id="dx-mode-picker" class="dx-filter-picker" hidden>
+          <summary id="dx-mode-summary"><span class="dx-filter-caption">Modes</span><span id="dx-mode-value" class="dx-filter-value">All modes</span></summary>
+          <div class="dx-filter-menu">
+            <div id="dx-mode-choices" class="dx-filter-choices" role="group" aria-label="Modes"></div>
+            <button id="dx-mode-all" type="button" class="quiet">Show all modes</button>
+          </div>
+        </details>
+        <label id="dx-search-control" hidden>Callsign
+          <input id="dx-search" type="search" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="button" id="reset" class="quiet" hidden>Clear filters</button>
+        <div class="spot-display-controls">
+          <label class="panadapter-option" for="panadapter"><input id="panadapter" type="checkbox" disabled> Show spots in SmartSDR and Maestro</label>
+          <label class="spot-age-label" for="spot-age">Spot age
+            <select id="spot-age" aria-describedby="spot-age-help"><option value="900">15 min</option><option value="1800" selected>30 min</option><option value="2700">45 min</option><option value="3600">60 min</option></select>
+          </label>
+          <span id="spot-age-help" hidden>Maximum report age in the app list, map, SmartSDR and Maestro. Newest report per callsign, band and mode is shown.</span>
+        </div>
+      </div>
+      <details class="spot-log-options">
+        <summary>Log QSO options</summary>
+        <div class="spot-options">
+          <div class="spot-option">
+            <label for="spotter-log"><input id="spotter-log" type="checkbox" aria-describedby="spotter-log-help"> Fill Log QSO panel</label>
+            <small id="spotter-log-help">Log QSO sends the contact to the Log4OM ADIF input.</small>
+          </div>
+          <div class="spot-option">
+            <label for="log4om"><input id="log4om" type="checkbox" aria-describedby="log4om-help"> Send callsign to Log4OM</label>
+            <small id="log4om-help">Look up the station and log it in Log4OM.</small>
+          </div>
+        </div>
+        <div class="logger-ports">
+          <label>Remote Control port<input id="log4om-remote-port" type="number" min="1" max="65535" value="2241"></label>
+          <label>ADIF input port<input id="log4om-adif-port" type="number" min="1" max="65535" value="2234"></label>
+        </div>
+      </details>
+      <div class="spot-action-status">
+        <span id="selection-status" role="status"></span>
+        <button id="copy-reference" type="button" class="quiet" hidden></button>
+        <span id="copy-reference-status" role="status"></span>
+      </div>
+      <details id="activation-panel" class="activation-panel" open>
+        <summary id="map-title" title="Show or hide the map">Activation map</summary>
+        <div class="map-toolbar">
+          <button type="button" id="map-fit" class="quiet" disabled>Fit spots</button>
+          <span id="map-status" role="status"></span>
+          <span id="map-legend-activations" class="map-legend" aria-label="Map legend">
+            <span class="program-pota">POTA</span>
+            <span class="program-wwff">WWFF</span>
+            <span class="program-sota">SOTA</span>
+          </span>
+          <span id="map-legend-dx" class="map-legend" aria-label="Map band colors" hidden></span>
+          <span>Approximate locations</span>
+        </div>
+        <div id="activation-map" aria-label="Map of active parks and summits"></div>
+      </details>
+        <div id="dx-qso-legend" class="qso-legend" hidden aria-label="Log status colors">
+          <span class="qso-new">Not worked</span>
+          <span class="qso-worked">Worked · unconfirmed</span>
+          <span class="qso-confirmed">Confirmed</span>
+          <span class="qso-unknown">Status unknown</span>
+        </div>
+      <div id="dx-log-summary" class="dx-log-summary" hidden>
+        <span id="dx-log-overview" role="status">Log not loaded.</span>
+        <a id="dx-log-link" href="#dx-log">Log settings</a>
+      </div>
+      <div class="table-info">
+        <span class="spot-summary"><span id="count" aria-live="polite">Loading spots…</span><span id="panadapter-status" role="status" hidden></span></span>
+        <span id="table-hint" class="hint">Click a frequency to tune the radio.</span>
+      </div>
+      <div id="spot-table" class="table-wrap" tabindex="0" aria-label="Spot list">
+        <table>
+          <thead><tr>
+            <th scope="col" data-key="time" aria-sort="descending"><button>UTC <span>↓</span></button></th>
+            <th scope="col" data-key="call"><button>Callsign <span></span></button></th>
+            <th scope="col" id="dx-country-heading" data-key="location" title="DXCC entity status across all bands and modes" hidden><button>Country <span></span></button></th>
+            <th scope="col" data-key="hz"><button>Frequency <span></span></button></th>
+            <th scope="col" data-key="band"><button>Band <span></span></button></th>
+            <th scope="col" data-key="mode"><button>Mode <span></span></button></th>
+            <th scope="col" id="dx-history-heading" title="Bands worked with this callsign" hidden>Worked bands</th>
+            <th scope="col" id="dx-dxcc-heading" title="DXCC entity status on the spot band and mode group" hidden>DXCC</th>
+            <th scope="col" id="dx-spotter-heading" data-key="spotter" hidden><button>DX de <span></span></button></th>
+            <th scope="col" id="spot-detail-heading">Reference</th>
+            <th scope="col" id="continent-heading" data-key="continent"><button>Continent <span></span></button></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty">Loading spots…</p>
+      </div>
+      <details id="dx-log" class="dx-log" hidden>
+        <summary>Log settings</summary>
+        <form id="dx-log-form">
+          <button id="dx-log-choose" type="button" class="quiet">Choose log file…</button>
+          <label for="dx-log-path">Log4OM log file
+            <input id="dx-log-path" type="text" placeholder="C:\Logs\Log4OM.sqlite" autocomplete="off" spellcheck="false">
+          </label>
+          <button id="dx-log-load" type="submit" class="quiet">Load history</button>
+        </form>
+        <p id="dx-log-status" role="status">Choose the active SQLite file shown in Log4OM under Support → Self Care.</p>
+      </details>
+    </section>
+    <div id="layout-toolbar" hidden>
+      <div class="workspace-switch" role="group" aria-label="Hunting workspace">
+        <button id="layout-pota" type="button" aria-pressed="true">Activations</button>
+        <button id="layout-dx" type="button" aria-pressed="false">DX</button>
+      </div>
+      <button id="layout-station-toggle" type="button" class="quiet" aria-pressed="true">Station controls: On</button>
+      <details id="layout-menu" tabindex="-1">
+        <summary>Layout ▾</summary>
+        <div class="layout-menu-body">
+          <label class="layout-edit-option"><input id="layout-edit" type="checkbox"> Arrange panels</label>
+          <p>Drag the dotted handles. Resize from a panel edge. On a handle, use arrows to move or Shift + arrows to resize.</p>
+          <label class="layout-station-choice">Station controls<select id="layout-station-controls"><option value="on">On · FlexRadio</option><option value="off">Off · spots &amp; map</option></select></label>
+          <label class="layout-edit-option"><input id="layout-logging" type="checkbox" checked> Log QSO panel</label>
+          <strong>Visible panels</strong>
+          <div id="layout-panels"></div>
+          <button id="layout-reset" type="button" class="quiet">Reset current layout</button>
+          <button id="layout-previous" type="button" class="quiet" hidden>Use previous layout</button>
+        </div>
+      </details>
+      <span id="layout-status" role="status">Layout saved automatically</span>
+    </div>
+    <div id="workspace-grid" class="grid-stack workspace-grid" hidden></div>
+    <div id="workspace-hidden" hidden></div>
+    <p id="workspace-empty" hidden>All panels are hidden. Open Layout to show a panel.</p>
+    <footer><span>Parks on the Air® · WWFF, SOTA and DX via <a href="https://spothole.app/" target="_blank" rel="noopener">Spothole</a></span><span>v2.1 · build 81</span></footer>
+  </main>
+</body>
+</html>

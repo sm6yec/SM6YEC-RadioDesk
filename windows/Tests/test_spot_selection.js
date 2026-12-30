@@ -1,0 +1,13 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const base=path.join(__dirname,'..');const res=fs.existsSync(path.join(base,'Resources'))?path.join(base,'Resources'):path.join(base,'SM6YEC RadioDesk 2.1.app/Contents/Resources');
+const ctx=vm.createContext({});vm.runInContext(fs.readFileSync(path.join(res,'spot-selection.js'),'utf8'),ctx);
+const select=(data,age=1800)=>ctx.RadioDeskSpotSelection(data,age,10000);
+const a={id:'old',call:'SM6YEC',band:'20 m',mode:'CW',hz:14020000,time:9800};
+const b={...a,id:'new',hz:14030000,time:9900};
+assert.equal(select([b,a])[0].id,'new');assert.equal(select([a,b])[0].id,'new');
+assert.equal(select([a,{...a,id:'band',band:'40 m'},{...a,id:'mode',mode:'USB'}]).length,3);
+const data=[899,1799,2699,3599,3601].map((age,i)=>({...a,id:String(i),call:'K'+i+'AA',time:10000-age}));
+for(const [age,n] of [[900,1],[1800,2],[2700,3],[3600,4]])assert.equal(select(data,age).length,n);
+assert.equal(select([a,{...a,id:'tie',call:'sm6yec',mode:'cw'}])[0].id,'tie');
+assert.equal(select([{...a,time:NaN},{...a,time:true},{...a,time:10301}]).length,0);
+console.log('PASS common spot selection: 15/30/45/60 minutes, default 30; newest call/band/mode including frequency changes; distinct band/mode retained; case, ties, invalid timestamps.');

@@ -1,0 +1,201 @@
+SM6YEC RadioDesk 2.1 for macOS
+Your companion for DX and park hunting
+Build 81
+
+RadioDesk is a personal amateur-radio workspace for following POTA, WWFF,
+SOTA and DX spots, viewing stations on a map, checking HF conditions and
+working with your log. FlexRadio integration is optional.
+
+INSTALLATION AND UPGRADING
+1. Quit the currently running RadioDesk or earlier Spotter using its Quit
+   button in the browser. Closing the browser tab alone does not stop it.
+2. Extract the entire downloaded ZIP.
+3. Move SM6YEC RadioDesk 2.1.app to Applications and open it from there.
+   Replace the same-named app if prompted. Older app names can remain on disk,
+   but run only one copy at a time.
+4. The interface opens in your default browser. Use Quit SM6YEC RadioDesk
+   when finished.
+
+Requires macOS 11 or later and Python 3.9 or later. If Python is missing,
+install Python 3 from python.org before opening the app again. If macOS blocks
+first launch, review System Settings > Privacy & Security and use Open Anyway
+if you choose to allow this downloaded app.
+
+The app bundle contains its required web resources: move the whole .app.
+You do not need to move individual Python, HTML or image files. The native
+launcher supports both Apple silicon and Intel Macs. The public version is
+2.1; the internal build number distinguishes this package from older builds.
+
+QUICK START: WITHOUT FLEXRADIO
+Select Station controls: Off in the toolbar (or under Layout). This opens a
+separate layout with a larger map beside the spot list. Select Activations or
+DX, then choose your program, bands, continent and modes. Clicking a frequency
+shows the station information and frequency; tune your own radio manually.
+
+Radio controls, DVK, filter controls and automatic radio reading are hidden or
+paused in this mode. It sends no tuning or panadapter-spots command when you
+select a spot. Log QSO is optional: show it with Layout > Log QSO panel if you
+want manual logging to MacLoggerDX. RadioDesk is not an audio receiver.
+
+QUICK START: WITH FLEXRADIO
+Select Station controls: On. This shows the FlexRadio workspace; it does not
+connect to or power on the radio. Start SmartSDR or your Maestro, enter the
+radio's local IP address in the FlexRadio panel, click Connect and select the
+receiver slice you want to control. The Mac and radio must be on the same
+local network. SmartLink/remote-network connection is not provided here.
+
+Click a spot frequency to tune the selected slice. Enable Show spots in
+SmartSDR and Maestro if you want spots on the panadapter. Band buttons, mode
+and filter-width selectors operate the selected receiver slice. Native radio
+state is reflected in the controls. DVK1-DVK12 play recordings already stored
+in the radio and can transmit; Esc stops playback. Radio filters and digital
+meters are available from their panels.
+
+Station controls is a layout/mode choice, not a connection-status indicator,
+radio power switch or transmit-stop button. Switching Off retains the existing
+connection state for switching back; it does not stop ongoing transmission.
+
+SPOT AGE, DUPLICATES AND RADIO SPOTS
+Choose Spot age: 15, 30, 45 or 60 minutes (default 30). This setting applies
+to the spot list, map and SmartSDR/Maestro, and is saved in this browser.
+It remains available with Station controls Off. Age uses the original report
+time; old reports disappear automatically.
+
+Duplicate reports are rejected automatically. The newest report replaces an
+older one for the same callsign, band and mode, including a changed frequency.
+Reports on other bands or in other modes remain available.
+
+Enable Show spots in SmartSDR and Maestro to send the current filtered
+selection to your connected radio. Switching Activations/DX or changing
+filters updates that selection. There is no maximum-number selector.
+
+Above the list, the small status beside the spot count reads Sending spots...
+while transfer/cleanup is in progress, then Spots synced. It is hidden when
+spot transfer or Station controls is off. Radio errors appear in the same place.
+For large lists, allow time for the radio to catch up: transfer and removal
+happen gradually in the background while normal radio controls remain usable.
+
+RadioDesk removes its own obsolete spots and removes its own selection when
+spot transfer is turned off. Spots identified as belonging to other programs
+are left alone. No global clear is used. Unchanged spots are not resent on
+each refresh. The radio can merge identical callsign/frequency markers even
+when separate source reports use different mode labels.
+
+Use the Quit button to end the app and request cleanup. If the browser stops
+sending its heartbeat, cleanup starts after approximately 30 seconds. On a
+crash or network loss, remaining markers expire using their fallback lifetime;
+a larger selection may need a longer fallback lifetime. Internet sources and
+the radio still impose their own limits, so the count visible in SmartSDR or
+Maestro may differ from the app during transfer or because of radio merging.
+
+PHONE AND DX SPOT FETCHING
+The DX mode filter now offers Phone instead of a separate SSB selection.
+Phone includes SSB, USB, LSB, AM, FM, digital voice and generic PHONE reports.
+The Mode column retains the specific mode when supplied by the source.
+
+Selected modes/families, bands and known continents are sent to Spothole
+before its 500-record response limit is applied. The generic Unknown continent
+selection is checked locally. Phone uses Spothole's PHONE family filter.
+Selecting a specific digital mode requests that mode directly.
+
+With All modes selected, CW, Phone and Data are fetched independently and
+merged without duplicate spot IDs. Heavy CW/skimmer traffic therefore cannot
+consume the Phone allocation. Each upstream query is cached and normally
+refreshed every three minutes. Changing filters can fetch a new cached view;
+a slower old response cannot replace the newer selection.
+
+The source cache retains at most one hour of DX reports; the visible list
+follows your selected Spot age (15-60 minutes). Each request is limited to 500
+records per selected mode/family, so this does not guarantee every report
+during the selected period, especially during contests. Stations may already have
+stopped operating. Counts may differ from DXWatch, your logger's cluster or
+another service because sources, classifications, history windows and filters
+differ. Reports exclusively marked POTA/WWFF/SOTA are kept in Activations
+rather than duplicated into the general DX view.
+
+ACTIVATIONS AND MAP
+Activations follows POTA, WWFF and SOTA. Filter by program, band, mode and
+continent. Map locations may be approximate or unavailable. A marker shows
+station/frequency/reference details; the spot list remains the full list of
+reports even when coordinates are missing.
+
+LAYOUT AND PANEL CONTROL
+Activations and DX each remember a separate arrangement with Station controls
+On and Off: four saved layouts. Turning controls back On restores your previous
+FlexRadio layout. RadioDesk retains existing browser layout preferences,
+locator/station choices and QRZ Keychain entries from earlier versions.
+
+Layout > Arrange panels enables dotted drag handles and resize handles. Drag
+panels where you want them; their geometry is saved automatically. On a drag
+handle, arrow keys move and Shift+arrows resize. Use the panel header buttons
+to minimize, maximize or hide. Show hidden panels from Layout > Visible panels.
+Reset current layout restores only the current layout's default arrangement.
+
+DVK opens below FlexRadio; radio Filters follow it. Manually moving or resizing
+either card releases that card from automatic docking. Selected station and HF
+conditions share the right half by default, then become freely placed when
+moved or resized. Defaults start those optional panels hidden. Spots starts
+with room for ten rows, keeps its height independently of the other column,
+and can be resized manually. Narrow screens stack the panels.
+
+LOGGING AND STATION INFORMATION
+For MacLoggerDX integration, run MacLoggerDX with the intended log open.
+Log QSO panel visibility is separate from radio controls. Enter a QSO manually,
+or enable Fill Log QSO panel under the spot list's Log QSO options to fill
+station fields from a selected spot. Check callsign, frequency, mode, reports
+and references before clicking Log QSO. Avoid resending a contact until you
+have checked whether it already reached the logger.
+
+The separate Fill MacLoggerDX fields option looks up/fills the external logger
+when tuning a spot; it is available in the FlexRadio mode. macOS may ask for
+Automation or Accessibility permission for the requested integration. Allow
+those only if you want to use the corresponding functions.
+
+DX log history is read from the MacLoggerDX log selected under Log settings.
+Load history to see worked/confirmed information. Missing confirmation data
+must not be interpreted as confirmed. Selected station can show QRZ profile
+information and photos. Sign in under QRZ.com account; complete lookups require
+appropriate QRZ XML access. Remember login uses the existing macOS Keychain
+integration. RadioDesk does not change your QRZ account subscription.
+
+HF CONDITIONS
+Open HF conditions, then Location & MUF station. Enter your 4-, 6- or 8-character
+Maidenhead locator and Save. Auto selects the nearest usable ionosonde within
+2,000 km from the global KC2G/GIRO catalogue. Readings must be at most one hour
+old, no more than five minutes in the future, and have confidence >=50. Manual
+selection stays on the chosen station, even if currently unavailable.
+
+Station name, distance, observation time and confidence are shown. Missing or
+stale data appear as unavailable. Your locator is stored in this browser and
+is not sent to the propagation data services. SFI/A/K and the Day/Night table
+are general HF conditions. Regional MUF(3000) is not a forecast for a specific
+spot or a guarantee of contact. Per-spot propagation predictions are not
+included in this release.
+
+TROUBLESHOOTING
+- Another version is running: use its Quit button, then reopen this app.
+- Browser cannot open the local page: confirm Python is installed, move the
+  complete app to Applications, quit earlier copies and relaunch. The startup
+  log is ~/Library/Logs/SM6YEC-RadioDesk.log.
+- No radio connection: check the radio's local IP and selected slice. Review
+  local-network permission for the app/Python in macOS Privacy & Security.
+- No spots: clear band/mode/continent/callsign filters, check the feed message
+  and internet connection, and allow the source time to retry. Source outages
+  can affect one feed while the others remain available.
+- Empty MUF: set a locator or choose a manual station. Availability varies by
+  region; distant, old and low-confidence readings are not silently substituted.
+
+DATA SOURCES AND ACKNOWLEDGEMENTS
+POTA: Parks on the Air; WWFF/SOTA and DX aggregation: Spothole (spothole.app).
+HF indices/general forecast: N0NBH/HAMQSL with source credits in HF conditions.
+Regional ionosonde data: KC2G / GIRO / station operators; see the source links.
+Leaflet/map and GridStack license notices remain included in app Resources.
+
+RELEASE 2.1, BUILD 81
+This release includes the spot-transfer stability updates, shared Spot age,
+automatic duplicate rejection and the compact spot-sync status. Your existing
+features and saved layouts are retained. The app is not Apple-notarised.
+Automated tests use simulated radio services; availability and behaviour also
+depend on your station, radio firmware and external data sources.
+
+SM6YEC ON AIR - https://www.sm6yec.se
